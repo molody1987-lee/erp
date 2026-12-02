@@ -1,8 +1,0 @@
-com/example/erp/domain/order/exception/SalesOrderStatusException.class
-com/example/erp/domain/order/exception/SalesOrderNotFoundException.class
-com/example/erp/domain/shared/exception/DomainException.class
-com/example/erp/domain/order/model/SalesOrderItem.class
-com/example/erp/domain/order/model/SalesOrderStatus.class
-com/example/erp/domain/order/exception/InvalidSalesOrderException.class
-com/example/erp/domain/order/repository/SalesOrderRepository.class
-com/example/erp/domain/order/model/SalesOrderEntity.class

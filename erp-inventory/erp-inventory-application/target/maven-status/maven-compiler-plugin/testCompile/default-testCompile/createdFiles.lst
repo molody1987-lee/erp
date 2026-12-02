@@ -1,4 +1,0 @@
-com/example/erp/application/inventory/command/ConfirmStockInboundHandlerTest.class
-com/example/erp/application/inventory/command/CreateStockInboundHandlerTest.class
-com/example/erp/application/inventory/command/CancelStockInboundHandlerTest.class
-com/example/erp/application/inventory/command/ConfirmStockTransferHandlerTest.class

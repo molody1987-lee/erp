@@ -1,8 +1,0 @@
-/Users/lihui/workspace/erp/erp-order/erp-order-domain/src/main/java/com/example/erp/domain/order/exception/InvalidSalesOrderException.java
-/Users/lihui/workspace/erp/erp-order/erp-order-domain/src/main/java/com/example/erp/domain/order/exception/SalesOrderNotFoundException.java
-/Users/lihui/workspace/erp/erp-order/erp-order-domain/src/main/java/com/example/erp/domain/order/exception/SalesOrderStatusException.java
-/Users/lihui/workspace/erp/erp-order/erp-order-domain/src/main/java/com/example/erp/domain/order/model/SalesOrderEntity.java
-/Users/lihui/workspace/erp/erp-order/erp-order-domain/src/main/java/com/example/erp/domain/order/model/SalesOrderItem.java
-/Users/lihui/workspace/erp/erp-order/erp-order-domain/src/main/java/com/example/erp/domain/order/model/SalesOrderStatus.java
-/Users/lihui/workspace/erp/erp-order/erp-order-domain/src/main/java/com/example/erp/domain/order/repository/SalesOrderRepository.java
-/Users/lihui/workspace/erp/erp-order/erp-order-domain/src/main/java/com/example/erp/domain/shared/exception/DomainException.java
