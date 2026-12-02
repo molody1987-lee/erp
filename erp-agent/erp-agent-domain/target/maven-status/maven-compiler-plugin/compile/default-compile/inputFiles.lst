@@ -1,0 +1,10 @@
+/Users/lihui/workspace/erp/erp-agent/erp-agent-domain/src/main/java/com/example/erp/domain/agent/diagnosis/ControlSuggestion.java
+/Users/lihui/workspace/erp/erp-agent/erp-agent-domain/src/main/java/com/example/erp/domain/agent/diagnosis/DeliveryFacts.java
+/Users/lihui/workspace/erp/erp-agent/erp-agent-domain/src/main/java/com/example/erp/domain/agent/diagnosis/DiagnosisIntent.java
+/Users/lihui/workspace/erp/erp-agent/erp-agent-domain/src/main/java/com/example/erp/domain/agent/diagnosis/DiagnosisRules.java
+/Users/lihui/workspace/erp/erp-agent/erp-agent-domain/src/main/java/com/example/erp/domain/agent/diagnosis/DiagnosisTool.java
+/Users/lihui/workspace/erp/erp-agent/erp-agent-domain/src/main/java/com/example/erp/domain/agent/diagnosis/LogisticsStatus.java
+/Users/lihui/workspace/erp/erp-agent/erp-agent-domain/src/main/java/com/example/erp/domain/agent/diagnosis/OrderStatus.java
+/Users/lihui/workspace/erp/erp-agent/erp-agent-domain/src/main/java/com/example/erp/domain/agent/diagnosis/RootCause.java
+/Users/lihui/workspace/erp/erp-agent/erp-agent-domain/src/main/java/com/example/erp/domain/agent/diagnosis/SupplierStatus.java
+/Users/lihui/workspace/erp/erp-agent/erp-agent-domain/src/main/java/com/example/erp/domain/agent/diagnosis/WarehouseStatus.java

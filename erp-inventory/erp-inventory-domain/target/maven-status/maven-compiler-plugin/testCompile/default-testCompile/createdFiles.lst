@@ -1,0 +1,3 @@
+com/example/erp/domain/inventory/model/StockTransferEntityTest.class
+com/example/erp/domain/inventory/model/StockInboundEntityTest.class
+com/example/erp/domain/inventory/model/StockBalanceEntityTest.class

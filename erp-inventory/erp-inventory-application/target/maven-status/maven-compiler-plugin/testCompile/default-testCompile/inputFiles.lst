@@ -1,0 +1,4 @@
+/Users/lihui/workspace/erp/erp-inventory/erp-inventory-application/src/test/java/com/example/erp/application/inventory/command/CancelStockInboundHandlerTest.java
+/Users/lihui/workspace/erp/erp-inventory/erp-inventory-application/src/test/java/com/example/erp/application/inventory/command/ConfirmStockInboundHandlerTest.java
+/Users/lihui/workspace/erp/erp-inventory/erp-inventory-application/src/test/java/com/example/erp/application/inventory/command/ConfirmStockTransferHandlerTest.java
+/Users/lihui/workspace/erp/erp-inventory/erp-inventory-application/src/test/java/com/example/erp/application/inventory/command/CreateStockInboundHandlerTest.java

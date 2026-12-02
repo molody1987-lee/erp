@@ -1,0 +1,13 @@
+com/example/erp/infrastructure/gateway/client/InventoryClient.class
+com/example/erp/infrastructure/gateway/client/ShipmentDTO.class
+com/example/erp/infrastructure/gateway/mcp/InMemoryMcpToolRegistry.class
+com/example/erp/infrastructure/gateway/client/SupplierClient.class
+com/example/erp/infrastructure/gateway/client/LogisticsClient.class
+com/example/erp/infrastructure/gateway/mcp/GatewayToolCatalog.class
+com/example/erp/infrastructure/gateway/client/WarehouseOperationDTO.class
+com/example/erp/infrastructure/gateway/client/ApiEnvelope.class
+com/example/erp/infrastructure/gateway/client/SupplierFulfillmentDTO.class
+com/example/erp/infrastructure/gateway/config/McpServerConfig.class
+com/example/erp/infrastructure/gateway/client/DeliveryQueryPortImpl.class
+com/example/erp/infrastructure/gateway/client/PurchaseOrderDTO.class
+com/example/erp/infrastructure/gateway/client/PurchaseOrderClient.class

@@ -1,0 +1,4 @@
+com/example/erp/application/order/command/ShipSalesOrderHandlerTest.class
+com/example/erp/application/order/command/PaySalesOrderHandlerTest.class
+com/example/erp/application/order/command/SignSalesOrderHandlerTest.class
+com/example/erp/application/order/command/CancelSalesOrderHandlerTest.class

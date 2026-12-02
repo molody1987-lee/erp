@@ -1,0 +1,9 @@
+com/example/erp/domain/order/model/SalesOrderEntityTest$Create.class
+com/example/erp/domain/order/model/SalesOrderEntityTest$Cancel.class
+com/example/erp/domain/order/model/SalesOrderEntityTest$Modify.class
+com/example/erp/domain/order/model/SalesOrderEntityTest$Delete.class
+com/example/erp/domain/order/model/SalesOrderEntityTest$Ship.class
+com/example/erp/domain/order/model/SalesOrderEntityTest$Pay.class
+com/example/erp/domain/order/model/SalesOrderEntityTest$Submit.class
+com/example/erp/domain/order/model/SalesOrderEntityTest.class
+com/example/erp/domain/order/model/SalesOrderEntityTest$Sign.class

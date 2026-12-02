@@ -1,0 +1,13 @@
+/Users/lihui/workspace/erp/erp-order/erp-order-interfaces/src/main/java/com/example/erp/interfaces/common/ApiResponse.java
+/Users/lihui/workspace/erp/erp-order/erp-order-interfaces/src/main/java/com/example/erp/interfaces/common/GlobalExceptionHandler.java
+/Users/lihui/workspace/erp/erp-order/erp-order-interfaces/src/main/java/com/example/erp/interfaces/order/SalesOrderController.java
+/Users/lihui/workspace/erp/erp-order/erp-order-interfaces/src/main/java/com/example/erp/interfaces/order/request/CancelSalesOrderRequest.java
+/Users/lihui/workspace/erp/erp-order/erp-order-interfaces/src/main/java/com/example/erp/interfaces/order/request/CreateSalesOrderRequest.java
+/Users/lihui/workspace/erp/erp-order/erp-order-interfaces/src/main/java/com/example/erp/interfaces/order/request/ModifySalesOrderRequest.java
+/Users/lihui/workspace/erp/erp-order/erp-order-interfaces/src/main/java/com/example/erp/interfaces/order/request/PaySalesOrderRequest.java
+/Users/lihui/workspace/erp/erp-order/erp-order-interfaces/src/main/java/com/example/erp/interfaces/order/request/SalesOrderItemRequest.java
+/Users/lihui/workspace/erp/erp-order/erp-order-interfaces/src/main/java/com/example/erp/interfaces/order/request/ShipSalesOrderRequest.java
+/Users/lihui/workspace/erp/erp-order/erp-order-interfaces/src/main/java/com/example/erp/interfaces/order/request/SignSalesOrderRequest.java
+/Users/lihui/workspace/erp/erp-order/erp-order-interfaces/src/main/java/com/example/erp/interfaces/order/request/SubmitSalesOrderRequest.java
+/Users/lihui/workspace/erp/erp-order/erp-order-interfaces/src/main/java/com/example/erp/interfaces/order/response/CreateSalesOrderResponse.java
+/Users/lihui/workspace/erp/erp-order/erp-order-interfaces/src/main/java/com/example/erp/interfaces/order/response/SalesOrderResponse.java

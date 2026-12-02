@@ -1,0 +1,31 @@
+server:
+  port: 8086
+
+spring:
+  application:
+    name: erp-mcp-gateway
+  cloud:
+    compatibility-verifier:
+      enabled: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+
+# 下游真实服务地址
+erp:
+  purchase:
+    base-url: ${PURCHASE_BASE_URL:http://localhost:8080}
+  inventory:
+    base-url: ${INVENTORY_BASE_URL:http://localhost:8082}
+  logistics:
+    base-url: ${LOGISTICS_BASE_URL:http://localhost:8084}
+  supplier:
+    base-url: ${SUPPLIER_BASE_URL:http://localhost:8085}

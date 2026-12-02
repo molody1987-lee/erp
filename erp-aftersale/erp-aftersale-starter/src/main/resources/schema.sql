@@ -1,0 +1,8 @@
+-- 初始化数据库脚本占位符。
+-- 请按业务上下文拆分到独立迁移脚本，表名使用 snake_case，字符集 utf8mb4。
+-- 通用字段示例：
+--   id BIGINT PRIMARY KEY AUTO_INCREMENT,
+--   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+--   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+--   deleted TINYINT NOT NULL DEFAULT 0,
+--   version INT NOT NULL DEFAULT 0

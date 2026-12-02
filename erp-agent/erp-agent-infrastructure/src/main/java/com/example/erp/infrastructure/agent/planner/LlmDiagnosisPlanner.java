@@ -1,0 +1,118 @@
+package com.example.erp.infrastructure.agent.planner;
+
+import com.example.erp.application.agent.port.DiagnosisPlanner;
+import com.example.erp.domain.agent.diagnosis.DiagnosisIntent;
+import com.example.erp.domain.agent.diagnosis.DiagnosisTool;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * 模型版诊断规划器：让模型判断意图并选择工具。
+ *
+ * 只负责“分类 + 选工具”，根因判断与证据门禁仍由确定性规则完成。
+ * 模型失败、返回非法 JSON 或选中空工具集时，自动降级为全量工具，保证诊断不中断。
+ */
+@Slf4j
+@RequiredArgsConstructor
+public class LlmDiagnosisPlanner implements DiagnosisPlanner {
+
+    private final ChatModel chatModel;
+    private final ObjectMapper objectMapper;
+
+    @Override
+    public DiagnosisPlan plan(String question, String orderNo) {
+        try {
+            ChatResponse response = chatModel.chat(UserMessage.from(buildPrompt(question, orderNo)));
+            logTokens(orderNo, response);
+
+            String text = response.aiMessage() == null ? "" : response.aiMessage().text();
+            PlanJson plan = objectMapper.readValue(extractJson(text), PlanJson.class);
+
+            DiagnosisIntent intent = "OUT_OF_SCOPE".equalsIgnoreCase(plan.intent())
+                    ? DiagnosisIntent.OUT_OF_SCOPE
+                    : DiagnosisIntent.DELIVERY_DIAGNOSIS;
+            Set<DiagnosisTool> tools = toTools(plan.tools());
+
+            if (intent == DiagnosisIntent.OUT_OF_SCOPE) {
+                tools = EnumSet.noneOf(DiagnosisTool.class);
+            } else if (tools.isEmpty()) {
+                // 模型没给出可用工具时，退回全量工具，避免“什么都不查”
+                tools = EnumSet.allOf(DiagnosisTool.class);
+            }
+
+            log.info("agent.llm orderNo={} intent={} tools={} reason={}",
+                    orderNo, intent, tools, plan.reason());
+            return new DiagnosisPlan(intent, tools, orderNo);
+        } catch (Exception e) {
+            log.warn("agent.llm orderNo={} fallback=all-tools error={}", orderNo, e.toString());
+            return new DiagnosisPlan(
+                    DiagnosisIntent.DELIVERY_DIAGNOSIS, EnumSet.allOf(DiagnosisTool.class), orderNo);
+        }
+    }
+
+    private static Set<DiagnosisTool> toTools(List<String> toolNames) {
+        Set<DiagnosisTool> tools = EnumSet.noneOf(DiagnosisTool.class);
+        if (toolNames == null) {
+            return tools;
+        }
+        toolNames.stream()
+                .map(DiagnosisTool::fromToolName)
+                .flatMap(Optional::stream)
+                .forEach(tools::add);
+        return tools;
+    }
+
+    private static void logTokens(String orderNo, ChatResponse response) {
+        if (response.tokenUsage() == null) {
+            log.info("agent.llm orderNo={} tokenUsage=unavailable", orderNo);
+            return;
+        }
+        log.info("agent.llm orderNo={} inputTokens={} outputTokens={} totalTokens={}",
+                orderNo,
+                response.tokenUsage().inputTokenCount(),
+                response.tokenUsage().outputTokenCount(),
+                response.tokenUsage().totalTokenCount());
+    }
+
+    private static String extractJson(String text) {
+        int start = text.indexOf('{');
+        int end = text.lastIndexOf('}');
+        if (start < 0 || end <= start) {
+            throw new IllegalArgumentException("模型未返回 JSON");
+        }
+        return text.substring(start, end + 1);
+    }
+
+    private static String buildPrompt(String question, String orderNo) {
+        return """
+                你是 ERP 到货异常诊断的路由器。只做两件事：
+                1) 判断用户问题是否与“订单到货异常诊断”相关；
+                2) 从下列工具中选择需要调用的工具。
+                可用工具：
+                - queryOrderStatus：订单状态
+                - queryLogistics：物流节点
+                - queryWarehouseOperation：仓库作业/入库状态
+                - querySupplier：供应商履约状态
+                订单号：%s
+                用户问题：%s
+                只输出 JSON，不要 Markdown，不要解释：
+                {"intent":"DELIVERY_DIAGNOSIS|OUT_OF_SCOPE","tools":["queryOrderStatus"],"reason":"..."}
+                """.formatted(
+                orderNo == null ? "未提供" : orderNo,
+                question == null ? "" : question);
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record PlanJson(String intent, List<String> tools, String reason) {
+    }
+}

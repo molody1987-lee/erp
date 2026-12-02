@@ -1,0 +1,83 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: erp-agent
+  labels:
+    app: erp-agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: erp-agent
+  template:
+    metadata:
+      labels:
+        app: erp-agent
+    spec:
+      imagePullSecrets:
+        - name: acr-secret
+      containers:
+        - name: erp-agent
+          image: ${IMAGE}
+          ports:
+            - containerPort: 8080
+          env:
+            # 与 deploy-aliyun 工作流默认端口保持一致
+            - name: SERVER_PORT
+              value: "8080"
+            - name: SPRING_PROFILES_ACTIVE
+              value: "${SPRING_PROFILES_ACTIVE}"
+            # 工具调用通道：mcp 经网关，http 直连各服务
+            - name: AGENT_DATA_SOURCE
+              value: "mcp"
+            - name: MCP_GATEWAY_URL
+              value: "http://erp-mcp-gateway/mcp"
+            # 模型配置；api-key 从 K8s Secret 注入，缺失时自动降级为规则版
+            - name: AGENT_LLM_ENABLED
+              value: "true"
+            - name: OPENAI_BASE_URL
+              value: "https://api.deepseek.com/v1"
+            - name: OPENAI_MODEL
+              value: "deepseek-chat"
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: erp-agent-llm
+                  key: api-key
+                  optional: true
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+            limits:
+              memory: "1Gi"
+              cpu: "500m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: erp-agent
+  labels:
+    app: erp-agent
+spec:
+  selector:
+    app: erp-agent
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 8080
+  type: ClusterIP
