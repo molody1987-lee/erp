@@ -1,0 +1,108 @@
+name: CI + Deploy
+
+on:
+  push:
+    branches: [ "test","release/**" ]
+  pull_request:
+    branches: [ "test","release/**" ]
+
+jobs:
+  # 按服务路径判断哪些服务需要构建，避免每次 push 全量构建
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      order: ${{ steps.filter.outputs.order }}
+      inventory: ${{ steps.filter.outputs.inventory }}
+      purchase: ${{ steps.filter.outputs.purchase }}
+      agent: ${{ steps.filter.outputs.agent }}
+      logistics: ${{ steps.filter.outputs.logistics }}
+      supplier: ${{ steps.filter.outputs.supplier }}
+      gateway: ${{ steps.filter.outputs.gateway }}
+      aftersale: ${{ steps.filter.outputs.aftersale }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            order:
+              - 'erp-order/**'
+              - 'pom.xml'
+            inventory:
+              - 'erp-inventory/**'
+              - 'pom.xml'
+            purchase:
+              - 'erp-purchase/**'
+              - 'pom.xml'
+            agent:
+              - 'erp-agent/**'
+              - 'pom.xml'
+            logistics:
+              - 'erp-logistics/**'
+              - 'pom.xml'
+            supplier:
+              - 'erp-supplier/**'
+              - 'pom.xml'
+            gateway:
+              - 'erp-mcp-gateway/**'
+              - 'pom.xml'
+            aftersale:
+              - 'erp-aftersale/**'
+              - 'pom.xml'
+
+  ci:
+    needs: changes
+    if: needs.changes.outputs[matrix.key] == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { key: order,     service: erp-order,        module: erp-order }
+          - { key: inventory, service: erp-inventory,    module: erp-inventory }
+          - { key: purchase,  service: erp-purchase,     module: erp-purchase }
+          - { key: agent,     service: erp-agent,        module: erp-agent }
+          - { key: logistics, service: erp-logistics,    module: erp-logistics }
+          - { key: supplier,  service: erp-supplier,     module: erp-supplier }
+          - { key: gateway,   service: erp-mcp-gateway,  module: erp-mcp-gateway }
+          - { key: aftersale, service: erp-aftersale,    module: erp-aftersale }
+    uses: molody1987-lee/reusable-workflows/.github/workflows/java-ci.yml@main
+    with:
+      java-version: '27'
+      maven-command: 'mvn -B -pl ${{ matrix.module }} -am package'
+
+  deploy:
+    needs: [ changes, ci ]
+    if: github.event_name == 'push' && needs.changes.outputs[matrix.key] == 'true'
+    permissions:
+      id-token: write
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { key: order,     service: erp-order,        schema: erp_order,     manifest: erp-order/k8s/erp-order-deployment.yaml }
+          - { key: inventory, service: erp-inventory,    schema: erp_inventory, manifest: erp-inventory/k8s/erp-inventory-deployment.yaml }
+          - { key: purchase,  service: erp-purchase,     schema: erp_purchase,  manifest: erp-purchase/k8s/erp-deployment.yaml }
+          - { key: agent,     service: erp-agent,        schema: '',           manifest: erp-agent/k8s/erp-agent-deployment.yaml }
+          - { key: logistics, service: erp-logistics,    schema: erp_logistics, manifest: erp-logistics/k8s/erp-logistics-deployment.yaml }
+          - { key: supplier,  service: erp-supplier,     schema: erp_supplier,  manifest: erp-supplier/k8s/erp-supplier-deployment.yaml }
+          - { key: gateway,   service: erp-mcp-gateway,  schema: '',           manifest: erp-mcp-gateway/k8s/erp-mcp-gateway-deployment.yaml }
+          - { key: aftersale, service: erp-aftersale,    schema: erp_aftersale, manifest: erp-aftersale/k8s/erp-aftersale-deployment.yaml }
+    uses: molody1987-lee/reusable-workflows/.github/workflows/deploy-aliyun.yml@main
+    with:
+      environment: production
+      app-name: ${{ matrix.service }}
+      dockerfile: ${{ matrix.service }}/Dockerfile
+      build-context: '.'
+      manifest-path: ${{ matrix.manifest }}
+      db-schema: ${{ matrix.schema }}
+      health-port: '8080'
+    secrets:
+      ALIYUN_ROLE_ARN: ${{ secrets.ALIYUN_ROLE_ARN }}
+      ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
+      ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+      ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+      ALIYUN_KUBECONFIG: ${{ secrets.ALIYUN_KUBECONFIG }}
+      DB_HOST: ${{ secrets.DB_HOST }}
+      DB_USERNAME: ${{ secrets.DB_USERNAME }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
