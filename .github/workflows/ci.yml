@@ -57,14 +57,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { key: order,     service: erp-order,        module: erp-order }
-          - { key: inventory, service: erp-inventory,    module: erp-inventory }
-          - { key: purchase,  service: erp-purchase,     module: erp-purchase }
-          - { key: agent,     service: erp-agent,        module: erp-agent }
-          - { key: logistics, service: erp-logistics,    module: erp-logistics }
-          - { key: supplier,  service: erp-supplier,     module: erp-supplier }
-          - { key: gateway,   service: erp-mcp-gateway,  module: erp-mcp-gateway }
-          - { key: aftersale, service: erp-aftersale,    module: erp-aftersale }
+          - { key: order,     module: erp-order }
+          - { key: inventory, module: erp-inventory }
+          - { key: purchase,  module: erp-purchase }
+          - { key: agent,     module: erp-agent }
+          - { key: logistics, module: erp-logistics }
+          - { key: supplier,  module: erp-supplier }
+          - { key: gateway,   module: erp-mcp-gateway }
+          - { key: aftersale, module: erp-aftersale }
     uses: molody1987-lee/reusable-workflows/.github/workflows/java-ci.yml@main
     with:
       java-version: '27'
