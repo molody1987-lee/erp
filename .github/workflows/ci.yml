@@ -118,20 +118,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Validate required secrets
-        env:
-          ROLE_ARN: ${{ secrets.ALIYUN_ROLE_ARN }}
-          KUBECONFIG_DATA: ${{ secrets.ALIYUN_KUBECONFIG }}
-        run: |
-          if [ -z "$ROLE_ARN" ]; then
-            echo "::error::缺少 ALIYUN_ROLE_ARN，请在 production 环境 secrets 中配置"
-            exit 1
-          fi
-          if [ -z "$KUBECONFIG_DATA" ]; then
-            echo "::error::缺少 ALIYUN_KUBECONFIG，请在 production 环境 secrets 中配置"
-            exit 1
-          fi
-
       # 用 OIDC 换取阿里云临时凭证
       - name: Configure Aliyun Credentials via OIDC
         uses: aliyun/configure-aliyun-credentials-action@v1
