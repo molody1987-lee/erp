@@ -20,75 +20,53 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # push 事件下 paths-filter 需要 base 提交，浅克隆可能导致比对不到改动
+          # 需要完整历史，才能和 push 的 before 提交做 diff
           fetch-depth: 0
-      - uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          filters: |
-            order:
-              - 'erp-order/**'
-              - 'pom.xml'
-            inventory:
-              - 'erp-inventory/**'
-              - 'pom.xml'
-            purchase:
-              - 'erp-purchase/**'
-              - 'pom.xml'
-            agent:
-              - 'erp-agent/**'
-              - 'pom.xml'
-            logistics:
-              - 'erp-logistics/**'
-              - 'pom.xml'
-            supplier:
-              - 'erp-supplier/**'
-              - 'pom.xml'
-            gateway:
-              - 'erp-mcp-gateway/**'
-              - 'pom.xml'
-            aftersale:
-              - 'erp-aftersale/**'
-              - 'pom.xml'
-      # 把 filter 的布尔输出组装成矩阵数组，供 fromJSON 使用
-      - name: Build matrices
+
+      - name: Detect changed services
         id: matrix
-        env:
-          ORDER: ${{ steps.filter.outputs.order }}
-          INVENTORY: ${{ steps.filter.outputs.inventory }}
-          PURCHASE: ${{ steps.filter.outputs.purchase }}
-          AGENT: ${{ steps.filter.outputs.agent }}
-          LOGISTICS: ${{ steps.filter.outputs.logistics }}
-          SUPPLIER: ${{ steps.filter.outputs.supplier }}
-          GATEWAY: ${{ steps.filter.outputs.gateway }}
-          AFTERSALE: ${{ steps.filter.outputs.aftersale }}
+        shell: bash
         run: |
-          python3 - <<'PY'
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch -q origin "${{ github.base_ref }}" || true
+            CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" || true)
+          else
+            BEFORE="${{ github.event.before }}"
+            if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+              CHANGED=$(git ls-files)
+            else
+              CHANGED=$(git diff --name-only "$BEFORE" "${{ github.sha }}")
+            fi
+          fi
+          printf '%s\n' "$CHANGED" > /tmp/changed.txt
+          echo "Changed files:"; echo "$CHANGED"
+          python3 - <<'PYEOF'
           import json, os
 
+          changed = [line.strip() for line in open('/tmp/changed.txt') if line.strip()]
           services = [
-              ("ORDER", "order", "erp-order", "erp_order", "erp-order/k8s/erp-order-deployment.yaml"),
-              ("INVENTORY", "inventory", "erp-inventory", "erp_inventory", "erp-inventory/k8s/erp-inventory-deployment.yaml"),
-              ("PURCHASE", "purchase", "erp-purchase", "erp_purchase", "erp-purchase/k8s/erp-purchase-deployment.yaml"),
-              ("AGENT", "agent", "erp-agent", "", "erp-agent/k8s/erp-agent-deployment.yaml"),
-              ("LOGISTICS", "logistics", "erp-logistics", "erp_logistics", "erp-logistics/k8s/erp-logistics-deployment.yaml"),
-              ("SUPPLIER", "supplier", "erp-supplier", "erp_supplier", "erp-supplier/k8s/erp-supplier-deployment.yaml"),
-              ("GATEWAY", "gateway", "erp-mcp-gateway", "", "erp-mcp-gateway/k8s/erp-mcp-gateway-deployment.yaml"),
-              ("AFTERSALE", "aftersale", "erp-aftersale", "erp_aftersale", "erp-aftersale/k8s/erp-aftersale-deployment.yaml"),
+              ("order", "erp-order", "erp_order", "erp-order/k8s/erp-order-deployment.yaml"),
+              ("inventory", "erp-inventory", "erp_inventory", "erp-inventory/k8s/erp-inventory-deployment.yaml"),
+              ("purchase", "erp-purchase", "erp_purchase", "erp-purchase/k8s/erp-purchase-deployment.yaml"),
+              ("agent", "erp-agent", "", "erp-agent/k8s/erp-agent-deployment.yaml"),
+              ("logistics", "erp-logistics", "erp_logistics", "erp-logistics/k8s/erp-logistics-deployment.yaml"),
+              ("supplier", "erp-supplier", "erp_supplier", "erp-supplier/k8s/erp-supplier-deployment.yaml"),
+              ("gateway", "erp-mcp-gateway", "", "erp-mcp-gateway/k8s/erp-mcp-gateway-deployment.yaml"),
+              ("aftersale", "erp-aftersale", "erp_aftersale", "erp-aftersale/k8s/erp-aftersale-deployment.yaml"),
           ]
-
+          root_changed = "pom.xml" in changed
           ci, deploy = [], []
-          for env_key, key, module, schema, manifest in services:
-              if os.environ.get(env_key) == "true":
+          for key, module, schema, manifest in services:
+              if root_changed or any(f.startswith(module + "/") for f in changed):
                   ci.append({"key": key, "module": module})
                   deploy.append({"key": key, "service": module, "schema": schema, "manifest": manifest})
-
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write("ci=" + json.dumps(ci) + "\n")
               f.write("deploy=" + json.dumps(deploy) + "\n")
-          print("ci matrix:", ci)
-          print("deploy matrix:", deploy)
-          PY
+          print("ci:", ci)
+          print("deploy:", deploy)
+          PYEOF
 
   ci:
     needs: changes
