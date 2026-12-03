@@ -1,27 +1,29 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: erp
+  name: erp-purchase
   labels:
-    app: erp
+    app: erp-purchase
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: erp
+      app: erp-purchase
   template:
     metadata:
       labels:
-        app: erp
+        app: erp-purchase
     spec:
       imagePullSecrets:
         - name: acr-secret
       containers:
-        - name: erp
+        - name: erp-purchase
           image: ${IMAGE}
           ports:
             - containerPort: 8080
           env:
+            - name: SERVER_PORT
+              value: "8080"
             - name: SPRING_PROFILES_ACTIVE
               value: "${SPRING_PROFILES_ACTIVE}"
             - name: SPRING_DATASOURCE_URL
@@ -55,12 +57,12 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: erp
+  name: erp-purchase
   labels:
-    app: erp
+    app: erp-purchase
 spec:
   selector:
-    app: erp
+    app: erp-purchase
   ports:
     - protocol: TCP
       port: 80

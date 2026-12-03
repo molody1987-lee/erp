@@ -69,7 +69,7 @@ jobs:
           services = [
               ("ORDER", "order", "erp-order", "erp_order", "erp-order/k8s/erp-order-deployment.yaml"),
               ("INVENTORY", "inventory", "erp-inventory", "erp_inventory", "erp-inventory/k8s/erp-inventory-deployment.yaml"),
-              ("PURCHASE", "purchase", "erp-purchase", "erp_purchase", "erp-purchase/k8s/erp-deployment.yaml"),
+              ("PURCHASE", "purchase", "erp-purchase", "erp_purchase", "erp-purchase/k8s/erp-purchase-deployment.yaml"),
               ("AGENT", "agent", "erp-agent", "", "erp-agent/k8s/erp-agent-deployment.yaml"),
               ("LOGISTICS", "logistics", "erp-logistics", "erp_logistics", "erp-logistics/k8s/erp-logistics-deployment.yaml"),
               ("SUPPLIER", "supplier", "erp-supplier", "erp_supplier", "erp-supplier/k8s/erp-supplier-deployment.yaml"),
@@ -105,6 +105,9 @@ jobs:
   deploy:
     needs: [ changes, ci ]
     if: github.event_name == 'push' && needs.changes.outputs.deploy != '[]'
+    runs-on: ubuntu-latest
+    # 绑定环境后，production 的 Environment secrets 才可见
+    environment: production
     permissions:
       id-token: write
       contents: read
@@ -112,21 +115,120 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.deploy) }}
-    uses: molody1987-lee/reusable-workflows/.github/workflows/deploy-aliyun.yml@main
-    with:
-      environment: production
-      app-name: ${{ matrix.service }}
-      dockerfile: ${{ matrix.service }}/Dockerfile
-      build-context: '.'
-      manifest-path: ${{ matrix.manifest }}
-      db-schema: ${{ matrix.schema }}
-      health-port: '8080'
-    secrets:
-      ALIYUN_ROLE_ARN: ${{ secrets.ALIYUN_ROLE_ARN }}
-      ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
-      ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
-      ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
-      ALIYUN_KUBECONFIG: ${{ secrets.ALIYUN_KUBECONFIG }}
-      DB_HOST: ${{ secrets.DB_HOST }}
-      DB_USERNAME: ${{ secrets.DB_USERNAME }}
-      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate required secrets
+        env:
+          ROLE_ARN: ${{ secrets.ALIYUN_ROLE_ARN }}
+          KUBECONFIG_DATA: ${{ secrets.ALIYUN_KUBECONFIG }}
+        run: |
+          if [ -z "$ROLE_ARN" ]; then
+            echo "::error::缺少 ALIYUN_ROLE_ARN，请在 production 环境 secrets 中配置"
+            exit 1
+          fi
+          if [ -z "$KUBECONFIG_DATA" ]; then
+            echo "::error::缺少 ALIYUN_KUBECONFIG，请在 production 环境 secrets 中配置"
+            exit 1
+          fi
+
+      # 用 OIDC 换取阿里云临时凭证
+      - name: Configure Aliyun Credentials via OIDC
+        uses: aliyun/configure-aliyun-credentials-action@v1
+        with:
+          role-to-assume: ${{ secrets.ALIYUN_ROLE_ARN }}
+          oidc-provider-arn: acs:ram::1175150067325716:oidc-provider/github_molody_lee
+          audience: sts.aliyuncs.com
+          role-session-name: github-action-session
+          role-session-expiration: 1800
+
+      - name: Login to ACR
+        env:
+          ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
+          ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+          ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+        run: |
+          echo "$ACR_PASSWORD" | docker login --username="$ACR_USERNAME" --password-stdin "$ACR_REGISTRY"
+
+      - name: Build and Push Docker Image
+        env:
+          ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
+          SERVICE: ${{ matrix.service }}
+        run: |
+          IMAGE="${ACR_REGISTRY}/molody1987_lee/${SERVICE}:${GITHUB_SHA}"
+          docker build -f "${SERVICE}/Dockerfile" -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Set up kubectl
+        env:
+          KUBECONFIG_DATA: ${{ secrets.ALIYUN_KUBECONFIG }}
+        run: |
+          mkdir -p "$HOME/.kube"
+          printf '%s' "$KUBECONFIG_DATA" > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+
+      # 解析 profile 与数据源
+      - name: Resolve runtime environment
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          SCHEMA: ${{ matrix.schema }}
+        run: |
+          if [ -n "$SCHEMA" ]; then
+            DB_URL="jdbc:mysql://${DB_HOST}:3306/${SCHEMA}?useUnicode=true&characterEncoding=utf8mb4&serverTimezone=Asia/Shanghai"
+          else
+            DB_URL=""
+          fi
+          {
+            echo "SPRING_PROFILES_ACTIVE=prod"
+            echo "DB_URL=$DB_URL"
+            echo "DB_USERNAME=$DB_USERNAME"
+            echo "DB_PASSWORD=$DB_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Apply Kubernetes manifests
+        env:
+          MANIFEST: ${{ matrix.manifest }}
+        run: |
+          envsubst < "$MANIFEST" | kubectl apply -f -
+
+      - name: Deploy to ACK
+        env:
+          APP: ${{ matrix.service }}
+        run: |
+          kubectl set image "deployment/$APP" "$APP=$IMAGE"
+          if [ -n "$DB_URL" ]; then
+            kubectl set env "deployment/$APP" \
+              SPRING_PROFILES_ACTIVE="$SPRING_PROFILES_ACTIVE" \
+              SPRING_DATASOURCE_URL="$DB_URL" \
+              SPRING_DATASOURCE_USERNAME="$DB_USERNAME" \
+              SPRING_DATASOURCE_PASSWORD="$DB_PASSWORD"
+          else
+            kubectl set env "deployment/$APP" SPRING_PROFILES_ACTIVE="$SPRING_PROFILES_ACTIVE"
+          fi
+          kubectl rollout status "deployment/$APP" --timeout=180s
+
+      # 主动探活：port-forward + curl，避免依赖镜像内的 wget
+      - name: Verify deployment health
+        env:
+          APP: ${{ matrix.service }}
+        run: |
+          kubectl port-forward "deployment/$APP" 18080:8080 > /tmp/port-forward.log 2>&1 &
+          PF_PID=$!
+          trap 'kill $PF_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 18); do
+            STATUS=$(curl -s --max-time 3 http://127.0.0.1:18080/actuator/health/readiness || true)
+            echo "attempt $i: $STATUS"
+            if echo "$STATUS" | grep -q '"status":"UP"'; then
+              echo "OK: application is READY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::健康检查 90 秒内未返回 UP"
+          cat /tmp/port-forward.log || true
+          kubectl logs "deploy/$APP" --tail=100
+          kubectl describe pod -l "app=$APP"
+          exit 1
