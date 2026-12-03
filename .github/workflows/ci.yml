@@ -141,7 +141,7 @@ jobs:
           SCHEMA: ${{ matrix.schema }}
         run: |
           if [ -n "$SCHEMA" ]; then
-            DB_URL="jdbc:mysql://${DB_HOST}:3306/${SCHEMA}?useUnicode=true&characterEncoding=utf8mb4&serverTimezone=Asia/Shanghai"
+            DB_URL="jdbc:mysql://${DB_HOST}:3306/${SCHEMA}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai"
           else
             DB_URL=""
           fi
