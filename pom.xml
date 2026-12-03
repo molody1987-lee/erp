@@ -31,7 +31,7 @@
     </modules>
 
     <properties>
-        <java.version>27</java.version>
+        <java.version>25</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
         <lombok.version>1.18.48</lombok.version>

@@ -99,7 +99,7 @@ jobs:
         include: ${{ fromJSON(needs.changes.outputs.ci) }}
     uses: molody1987-lee/reusable-workflows/.github/workflows/java-ci.yml@main
     with:
-      java-version: '27'
+      java-version: '25'
       maven-command: 'mvn -B -pl ${{ matrix.module }} -am package'
 
   deploy:

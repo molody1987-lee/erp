@@ -4,7 +4,7 @@
 
 ## 1. 技术栈基线
 
-- JDK 27、Spring Boot 3.5.x
+- JDK 25、Spring Boot 3.5.x
 - 构建：Maven 多模块。根 `pom.xml` 为聚合器（`packaging=pom`）；每个限界上下文一个服务目录，服务内部按层拆 5 个 Maven 模块：`{svc}-domain` / `{svc}-application` / `{svc}-infrastructure` / `{svc}-interfaces` / `{svc}-starter`
 - 层间依赖必须通过 pom `<dependency>` 强制，禁止多模块服务把各层混在同一 `src/main/java`
 - 依赖与插件版本只在根 pom 的 `<properties>` / `dependencyManagement` 维护，子模块禁止覆盖版本号

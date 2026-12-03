@@ -36,7 +36,7 @@ mvn -f erp-order/erp-order-starter/pom.xml spring-boot:run
 
 ## 技术栈
 
-- JDK 27、Spring Boot 3.5.x、Maven 多模块
+- JDK 25、Spring Boot 3.5.x、Maven 多模块
 - MySQL 8.x（字符集 `utf8mb4`）
 - MyBatis-Plus 3.5.x、`map-underscore-to-camel-case: true`
 - Lombok、MapStruct、`spring-boot-starter-validation`
