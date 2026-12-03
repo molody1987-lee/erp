@@ -6,19 +6,17 @@ on:
   pull_request:
     branches: [ "test","release/**" ]
 
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
-  # 按服务路径判断哪些服务需要构建，避免每次 push 全量构建
+  # 按服务路径判断哪些服务需要构建，动态生成矩阵
   changes:
     runs-on: ubuntu-latest
     outputs:
-      order: ${{ steps.filter.outputs.order }}
-      inventory: ${{ steps.filter.outputs.inventory }}
-      purchase: ${{ steps.filter.outputs.purchase }}
-      agent: ${{ steps.filter.outputs.agent }}
-      logistics: ${{ steps.filter.outputs.logistics }}
-      supplier: ${{ steps.filter.outputs.supplier }}
-      gateway: ${{ steps.filter.outputs.gateway }}
-      aftersale: ${{ steps.filter.outputs.aftersale }}
+      ci: ${{ steps.matrix.outputs.ci }}
+      deploy: ${{ steps.matrix.outputs.deploy }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v3
@@ -49,22 +47,53 @@ jobs:
             aftersale:
               - 'erp-aftersale/**'
               - 'pom.xml'
+      # 把 filter 的布尔输出组装成矩阵数组，供 fromJSON 使用
+      - name: Build matrices
+        id: matrix
+        env:
+          ORDER: ${{ steps.filter.outputs.order }}
+          INVENTORY: ${{ steps.filter.outputs.inventory }}
+          PURCHASE: ${{ steps.filter.outputs.purchase }}
+          AGENT: ${{ steps.filter.outputs.agent }}
+          LOGISTICS: ${{ steps.filter.outputs.logistics }}
+          SUPPLIER: ${{ steps.filter.outputs.supplier }}
+          GATEWAY: ${{ steps.filter.outputs.gateway }}
+          AFTERSALE: ${{ steps.filter.outputs.aftersale }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+
+          services = [
+              ("ORDER", "order", "erp-order", "erp_order", "erp-order/k8s/erp-order-deployment.yaml"),
+              ("INVENTORY", "inventory", "erp-inventory", "erp_inventory", "erp-inventory/k8s/erp-inventory-deployment.yaml"),
+              ("PURCHASE", "purchase", "erp-purchase", "erp_purchase", "erp-purchase/k8s/erp-deployment.yaml"),
+              ("AGENT", "agent", "erp-agent", "", "erp-agent/k8s/erp-agent-deployment.yaml"),
+              ("LOGISTICS", "logistics", "erp-logistics", "erp_logistics", "erp-logistics/k8s/erp-logistics-deployment.yaml"),
+              ("SUPPLIER", "supplier", "erp-supplier", "erp_supplier", "erp-supplier/k8s/erp-supplier-deployment.yaml"),
+              ("GATEWAY", "gateway", "erp-mcp-gateway", "", "erp-mcp-gateway/k8s/erp-mcp-gateway-deployment.yaml"),
+              ("AFTERSALE", "aftersale", "erp-aftersale", "erp_aftersale", "erp-aftersale/k8s/erp-aftersale-deployment.yaml"),
+          ]
+
+          ci, deploy = [], []
+          for env_key, key, module, schema, manifest in services:
+              if os.environ.get(env_key) == "true":
+                  ci.append({"key": key, "module": module})
+                  deploy.append({"key": key, "service": module, "schema": schema, "manifest": manifest})
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("ci=" + json.dumps(ci) + "\n")
+              f.write("deploy=" + json.dumps(deploy) + "\n")
+          print("ci matrix:", ci)
+          print("deploy matrix:", deploy)
+          PY
 
   ci:
     needs: changes
-    if: needs.changes.outputs[matrix.key] == 'true'
+    if: needs.changes.outputs.ci != '[]'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { key: order,     module: erp-order }
-          - { key: inventory, module: erp-inventory }
-          - { key: purchase,  module: erp-purchase }
-          - { key: agent,     module: erp-agent }
-          - { key: logistics, module: erp-logistics }
-          - { key: supplier,  module: erp-supplier }
-          - { key: gateway,   module: erp-mcp-gateway }
-          - { key: aftersale, module: erp-aftersale }
+        include: ${{ fromJSON(needs.changes.outputs.ci) }}
     uses: molody1987-lee/reusable-workflows/.github/workflows/java-ci.yml@main
     with:
       java-version: '27'
@@ -72,22 +101,14 @@ jobs:
 
   deploy:
     needs: [ changes, ci ]
-    if: github.event_name == 'push' && needs.changes.outputs[matrix.key] == 'true'
+    if: github.event_name == 'push' && needs.changes.outputs.deploy != '[]'
     permissions:
       id-token: write
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { key: order,     service: erp-order,        schema: erp_order,     manifest: erp-order/k8s/erp-order-deployment.yaml }
-          - { key: inventory, service: erp-inventory,    schema: erp_inventory, manifest: erp-inventory/k8s/erp-inventory-deployment.yaml }
-          - { key: purchase,  service: erp-purchase,     schema: erp_purchase,  manifest: erp-purchase/k8s/erp-deployment.yaml }
-          - { key: agent,     service: erp-agent,        schema: '',           manifest: erp-agent/k8s/erp-agent-deployment.yaml }
-          - { key: logistics, service: erp-logistics,    schema: erp_logistics, manifest: erp-logistics/k8s/erp-logistics-deployment.yaml }
-          - { key: supplier,  service: erp-supplier,     schema: erp_supplier,  manifest: erp-supplier/k8s/erp-supplier-deployment.yaml }
-          - { key: gateway,   service: erp-mcp-gateway,  schema: '',           manifest: erp-mcp-gateway/k8s/erp-mcp-gateway-deployment.yaml }
-          - { key: aftersale, service: erp-aftersale,    schema: erp_aftersale, manifest: erp-aftersale/k8s/erp-aftersale-deployment.yaml }
+        include: ${{ fromJSON(needs.changes.outputs.deploy) }}
     uses: molody1987-lee/reusable-workflows/.github/workflows/deploy-aliyun.yml@main
     with:
       environment: production
