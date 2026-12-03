@@ -17,9 +17,11 @@ jobs:
     outputs:
       ci: ${{ steps.matrix.outputs.ci }}
       deploy: ${{ steps.matrix.outputs.deploy }}
-      workflow: ${{ steps.filter.outputs.workflow }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # push 事件下 paths-filter 需要 base 提交，浅克隆可能导致比对不到改动
+          fetch-depth: 0
       - uses: dorny/paths-filter@v3
         id: filter
         with:
@@ -48,8 +50,6 @@ jobs:
             aftersale:
               - 'erp-aftersale/**'
               - 'pom.xml'
-            workflow:
-              - '.github/**'
       # 把 filter 的布尔输出组装成矩阵数组，供 fromJSON 使用
       - name: Build matrices
         id: matrix
@@ -90,10 +90,8 @@ jobs:
           print("deploy matrix:", deploy)
           PY
 
-  # 仅当工作流自身发生改动时，用 actionlint 做静态检查
+  # 每次 push/PR 都用 actionlint 做静态检查
   lint:
-    needs: changes
-    if: needs.changes.outputs.workflow == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
