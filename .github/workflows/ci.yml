@@ -17,6 +17,7 @@ jobs:
     outputs:
       ci: ${{ steps.matrix.outputs.ci }}
       deploy: ${{ steps.matrix.outputs.deploy }}
+      workflow: ${{ steps.filter.outputs.workflow }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v3
@@ -47,6 +48,8 @@ jobs:
             aftersale:
               - 'erp-aftersale/**'
               - 'pom.xml'
+            workflow:
+              - '.github/**'
       # 把 filter 的布尔输出组装成矩阵数组，供 fromJSON 使用
       - name: Build matrices
         id: matrix
@@ -86,6 +89,15 @@ jobs:
           print("ci matrix:", ci)
           print("deploy matrix:", deploy)
           PY
+
+  # 仅当工作流自身发生改动时，用 actionlint 做静态检查
+  lint:
+    needs: changes
+    if: needs.changes.outputs.workflow == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: raven-actions/actionlint@v2
 
   ci:
     needs: changes
