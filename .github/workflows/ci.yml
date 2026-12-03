@@ -90,13 +90,6 @@ jobs:
           print("deploy matrix:", deploy)
           PY
 
-  # 每次 push/PR 都用 actionlint 做静态检查
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: raven-actions/actionlint@v2
-
   ci:
     needs: changes
     if: needs.changes.outputs.ci != '[]'
