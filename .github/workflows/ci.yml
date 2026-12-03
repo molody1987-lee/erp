@@ -172,7 +172,14 @@ jobs:
           else
             kubectl set env "deployment/$APP" SPRING_PROFILES_ACTIVE="$SPRING_PROFILES_ACTIVE"
           fi
-          kubectl rollout status "deployment/$APP" --timeout=180s
+          if ! kubectl rollout status "deployment/$APP" --timeout=180s; then
+            echo "::error::rollout 超时，输出诊断信息"
+            kubectl describe "deployment/$APP"
+            kubectl get pods -l "app=$APP" -o wide
+            kubectl describe pods -l "app=$APP" | tail -80
+            kubectl logs "deploy/$APP" --tail=200 || true
+            exit 1
+          fi
 
       # 主动探活：port-forward + curl，避免依赖镜像内的 wget
       - name: Verify deployment health
