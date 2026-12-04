@@ -102,7 +102,7 @@ jobs:
     uses: molody1987-lee/reusable-workflows/.github/workflows/java-ci.yml@main
     with:
       java-version: '25'
-      maven-command: 'mvn -B -pl ${{ matrix.module }} -am package'
+      maven-command: 'mvn -B -f ${{ matrix.module }}/pom.xml package'
 
   deploy:
     needs: [ changes, ci ]
@@ -158,7 +158,8 @@ jobs:
         env:
           SERVICE: ${{ matrix.service }}
         run: |
-          mvn -B -Pfast -pl "$SERVICE" -am package
+          # 必须用 -f 指向服务自己的聚合 pom：-pl <service> 只会构建聚合器本身，不会构建 5 个子模块，拿不到 starter 的 fat jar
+          mvn -B -Pfast -f "$SERVICE/pom.xml" package
           JAR=""
           for f in "$SERVICE/$SERVICE-starter/target/"*.jar; do
             case "$f" in
