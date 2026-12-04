@@ -5,6 +5,23 @@ on:
     branches: [ "test","release/**" ]
   pull_request:
     branches: [ "test","release/**" ]
+  workflow_dispatch:
+    inputs:
+      service:
+        description: '要部署的服务（all 表示全部）'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - erp-order
+          - erp-inventory
+          - erp-purchase
+          - erp-agent
+          - erp-logistics
+          - erp-supplier
+          - erp-mcp-gateway
+          - erp-aftersale
 
 permissions:
   contents: read
@@ -28,7 +45,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            MANUAL="${{ inputs.service }}"
+            if [ "$MANUAL" = "all" ]; then
+              CHANGED="pom.xml"
+            else
+              CHANGED="$MANUAL/__manual__"
+            fi
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
             git fetch -q origin "${{ github.base_ref }}" || true
             CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" || true)
           else
@@ -84,6 +108,8 @@ jobs:
     needs: [ changes, ci ]
     if: github.event_name == 'push' && needs.changes.outputs.deploy != '[]'
     runs-on: ubuntu-latest
+    # 只在 push / 手动触发时部署，PR 只做构建校验
+    if: github.event_name != 'pull_request'
     # 绑定环境后，production 的 Environment secrets 才可见
     environment: production
     permissions:
