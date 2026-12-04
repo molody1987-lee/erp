@@ -159,9 +159,16 @@ jobs:
           SERVICE: ${{ matrix.service }}
         run: |
           mvn -B -Pfast -pl "$SERVICE" -am package
-          JAR=$(ls "$SERVICE/$SERVICE-starter/target/"*.jar | grep -v -e plain -e sources -e javadoc | head -1)
-          test -s "$JAR" || { echo "::error::未找到有效 jar"; exit 1; }
-          unzip -p "$JAR" META-INF/MANIFEST.MF | grep -q 'org.springframework.boot.loader' \
+          JAR=""
+          for f in "$SERVICE/$SERVICE-starter/target/"*.jar; do
+            case "$f" in
+              *-plain.jar|*-sources.jar|*-javadoc.jar) continue ;;
+            esac
+            JAR="$f"; break
+          done
+          test -n "$JAR" && test -s "$JAR" || { echo "::error::未找到有效 jar"; exit 1; }
+          unzip -p "$JAR" META-INF/MANIFEST.MF > /tmp/manifest.mf
+          grep -q 'org.springframework.boot.loader' /tmp/manifest.mf \
             || { echo "::error::不是可执行 fat jar: $JAR"; exit 1; }
           echo "JAR=$JAR" >> "$GITHUB_ENV"
           echo "产物校验通过: $JAR"
