@@ -157,7 +157,14 @@ jobs:
       - name: Build jar
         env:
           SERVICE: ${{ matrix.service }}
-        run: mvn -B -Pfast -pl "$SERVICE" -am package
+        run: |
+          mvn -B -Pfast -pl "$SERVICE" -am package
+          JAR=$(ls "$SERVICE/$SERVICE-starter/target/"*.jar | grep -v -e plain -e sources -e javadoc | head -1)
+          test -s "$JAR" || { echo "::error::未找到有效 jar"; exit 1; }
+          unzip -p "$JAR" META-INF/MANIFEST.MF | grep -q 'org.springframework.boot.loader' \
+            || { echo "::error::不是可执行 fat jar: $JAR"; exit 1; }
+          echo "JAR=$JAR" >> "$GITHUB_ENV"
+          echo "产物校验通过: $JAR"
 
       - name: Build and Push Docker Image
         env:
@@ -165,7 +172,6 @@ jobs:
           SERVICE: ${{ matrix.service }}
         run: |
           IMAGE="${ACR_REGISTRY}/molody1987_lee/${SERVICE}:${GITHUB_SHA}"
-          JAR=$(ls "$SERVICE/$SERVICE-starter/target/"*.jar | head -1)
           docker build -f "${SERVICE}/Dockerfile" --build-arg JAR_FILE="$JAR" -t "$IMAGE" .
           docker push "$IMAGE"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
