@@ -8,5 +8,6 @@ public class ErpAftersaleApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(ErpAftersaleApplication.class, args);
+
     }
 }
