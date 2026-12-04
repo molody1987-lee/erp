@@ -13,5 +13,6 @@ public class ErpAgentApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(ErpAgentApplication.class, args);
+
     }
 }
