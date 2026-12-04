@@ -114,13 +114,26 @@ jobs:
         run: |
           echo "$ACR_PASSWORD" | docker login --username="$ACR_USERNAME" --password-stdin "$ACR_REGISTRY"
 
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Build jar
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: mvn -B -Pfast -pl "$SERVICE" -am package
+
       - name: Build and Push Docker Image
         env:
           ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
           SERVICE: ${{ matrix.service }}
         run: |
           IMAGE="${ACR_REGISTRY}/molody1987_lee/${SERVICE}:${GITHUB_SHA}"
-          docker build -f "${SERVICE}/Dockerfile" -t "$IMAGE" .
+          JAR=$(ls "$SERVICE/$SERVICE-starter/target/"*.jar | head -1)
+          docker build -f "${SERVICE}/Dockerfile" --build-arg JAR_FILE="$JAR" -t "$IMAGE" .
           docker push "$IMAGE"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
 
