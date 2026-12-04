@@ -91,6 +91,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.deploy) }}
     steps:
@@ -112,7 +113,15 @@ jobs:
           ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
           ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
         run: |
-          echo "$ACR_PASSWORD" | docker login --username="$ACR_USERNAME" --password-stdin "$ACR_REGISTRY"
+          for i in 1 2 3 4; do
+            if echo "$ACR_PASSWORD" | docker login --username="$ACR_USERNAME" --password-stdin "$ACR_REGISTRY"; then
+              exit 0
+            fi
+            echo "登录失败（第 $i 次），15 秒后重试..."
+            sleep 15
+          done
+          echo "重试 4 次仍失败"
+          exit 1
 
       - name: Set up JDK
         uses: actions/setup-java@v4
