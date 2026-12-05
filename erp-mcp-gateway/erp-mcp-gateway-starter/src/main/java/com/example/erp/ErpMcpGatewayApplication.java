@@ -13,5 +13,6 @@ public class ErpMcpGatewayApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(ErpMcpGatewayApplication.class, args);
+
     }
 }
