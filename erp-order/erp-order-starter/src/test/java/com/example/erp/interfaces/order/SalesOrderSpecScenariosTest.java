@@ -4,6 +4,7 @@ import com.example.erp.application.order.exception.InventoryOperationException;
 import com.example.erp.application.order.port.InventoryPort;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -28,6 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 中的一个 Scenario：方法 @DisplayName 为场景描述原文，方法体只断言该场景的 WHEN/THEN。
  * 真实 MySQL + MockMvc；库存端口 mock；事务回滚，不污染数据库。
  */
+@Tag("integration")
 class SalesOrderSpecScenariosTest extends SalesOrderApiTestSupport {
 
     // ========== Requirement: 创建销售订单 ==========

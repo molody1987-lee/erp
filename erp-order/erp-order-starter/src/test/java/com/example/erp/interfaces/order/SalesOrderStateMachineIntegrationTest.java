@@ -2,6 +2,7 @@ package com.example.erp.interfaces.order;
 
 import com.example.erp.application.order.port.InventoryPort;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -19,6 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 覆盖状态流转矩阵：合法流转 200、非法流转 409、订单不存在 404。
  * 测试方法内事务回滚，不污染数据库。
  */
+@Tag("integration")
 class SalesOrderStateMachineIntegrationTest extends SalesOrderApiTestSupport {
 
     // ---------- 用例 ----------
