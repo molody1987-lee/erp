@@ -10,5 +10,6 @@ public class ErpInventoryApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(ErpInventoryApplication.class, args);
+
     }
 }
