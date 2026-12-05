@@ -13,5 +13,6 @@ public class ErpLogisticsApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(ErpLogisticsApplication.class, args);
+
     }
 }
