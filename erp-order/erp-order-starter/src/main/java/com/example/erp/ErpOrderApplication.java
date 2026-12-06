@@ -12,6 +12,5 @@ public class ErpOrderApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(ErpOrderApplication.class, args);
-
     }
 }
