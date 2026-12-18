@@ -21,62 +21,62 @@ public class DiagnosisState extends AgentState {
     }
 
     public String orderNo() {
-        return value("orderNo", "");
+        return this.<String>value("orderNo").orElse("");
     }
 
     public String question() {
-        return value("question", "");
+        return this.<String>value("question").orElse("");
     }
 
     public boolean outOfScope() {
-        return this.<Boolean>value("outOfScope", false);
+        return this.<Boolean>value("outOfScope").orElse(false);
     }
 
     public Long operatorId() {
-        return this.<Long>value("operatorId", 0L);
+        return this.<Long>value("operatorId").orElse(0L);
     }
 
     public DeliveryFacts facts() {
-        return this.<DeliveryFacts>value("facts", null);
+        return this.<DeliveryFacts>value("facts").orElse(null);
     }
 
     public boolean evidenceGap() {
-        return this.<Boolean>value("evidenceGap", false);
+        return this.<Boolean>value("evidenceGap").orElse(false);
     }
 
     public boolean contradiction() {
-        return this.<Boolean>value("contradiction", false);
+        return this.<Boolean>value("contradiction").orElse(false);
     }
 
     public List<EvidenceItem> evidence() {
-        return this.<List<EvidenceItem>>value("evidence", new ArrayList<EvidenceItem>());
+        return this.<List<EvidenceItem>>value("evidence").orElseGet(ArrayList::new);
     }
 
     public RootCause rootCause() {
-        return this.<RootCause>value("rootCause", RootCause.UNDETERMINED);
+        return this.<RootCause>value("rootCause").orElse(RootCause.UNDETERMINED);
     }
 
     public ControlSuggestion control() {
-        return this.<ControlSuggestion>value("control", ControlSuggestion.BLOCK);
+        return this.<ControlSuggestion>value("control").orElse(ControlSuggestion.BLOCK);
     }
 
     public String conclusion() {
-        return value("conclusion", "");
+        return this.<String>value("conclusion").orElse("");
     }
 
     public String suggestedAction() {
-        return value("suggestedAction", "");
+        return this.<String>value("suggestedAction").orElse("");
     }
 
     public List<String> reliedOn() {
-        return this.<List<String>>value("reliedOn", new ArrayList<String>());
+        return this.<List<String>>value("reliedOn").orElseGet(ArrayList::new);
     }
 
     public List<NodeMetric> metrics() {
-        return this.<List<NodeMetric>>value("metrics", new ArrayList<NodeMetric>());
+        return this.<List<NodeMetric>>value("metrics").orElseGet(ArrayList::new);
     }
 
     public String answer() {
-        return value("answer", "");
+        return this.<String>value("answer").orElse("");
     }
 }
