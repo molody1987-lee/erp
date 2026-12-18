@@ -166,3 +166,18 @@ CREATE TABLE IF NOT EXISTS t_stock_flow (
     KEY idx_warehouse_product_created (warehouse_id, product_id, created_at),
     KEY idx_source (source_type, source_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+-- 诊断评估数据（幂等）：入库单状态映射 PENDING_INBOUND / INBOUND / REJECTED
+INSERT IGNORE INTO t_stock_inbound
+    (order_no, source_order_no, supplier_id, supplier_name, warehouse_id, status,
+     total_amount, confirmed_by, confirmed_at, cancelled_by, cancelled_at,
+     version, deleted, created_at, updated_at)
+VALUES
+    ('SI20261217000104', 'PO-104', 104, '评估供应商A', 1, 'DRAFT',
+     0.00, NULL, NULL, NULL, NULL, 0, 0, '2026-12-17 09:00:00', '2026-12-17 09:00:00'),
+    ('SI20261217000105', 'PO-105', 105, '评估供应商A', 1, 'CANCELLED',
+     0.00, NULL, NULL, 105, '2026-12-17 09:10:00', 0, 0, '2026-12-17 09:00:00', '2026-12-17 09:10:00'),
+    ('SI20261217000106', 'PO-106', 106, '评估供应商A', 1, 'DRAFT',
+     0.00, NULL, NULL, NULL, NULL, 0, 0, '2026-12-17 09:00:00', '2026-12-17 09:00:00'),
+    ('SI20261217000108', 'PO-108', 108, '评估供应商A', 1, 'CONFIRMED',
+     0.00, 108, '2026-12-17 09:20:00', NULL, NULL, 0, 0, '2026-12-17 09:00:00', '2026-12-17 09:20:00');

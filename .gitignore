@@ -16,3 +16,6 @@ target/
 .env
 .env.local
 application-local.yml
+
+# 评估产物（保留 eval/datasets 与运行脚本）
+eval/runs/
