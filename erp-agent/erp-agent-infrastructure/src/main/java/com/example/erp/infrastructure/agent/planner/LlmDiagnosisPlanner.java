@@ -5,6 +5,7 @@ import com.example.erp.domain.agent.diagnosis.DiagnosisIntent;
 import com.example.erp.domain.agent.diagnosis.DiagnosisTool;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.response.ChatResponse;
@@ -26,13 +27,31 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class LlmDiagnosisPlanner implements DiagnosisPlanner {
 
+    /**
+     * 固定角色与输出格式放在系统提示词中，与用户输入隔离，降低提示注入风险。
+     */
+    private static final SystemMessage SYSTEM_MESSAGE = SystemMessage.from("""
+            你是 ERP 到货异常诊断的路由器。只做两件事：
+            1) 判断用户问题是否与“订单到货异常诊断”相关；
+            2) 从下列工具中选择需要调用的工具。
+            可用工具：
+            - queryOrderStatus：订单状态
+            - queryLogistics：物流节点
+            - queryWarehouseOperation：仓库作业/入库状态
+            - querySupplier：供应商履约状态
+            只输出 JSON，不要 Markdown，不要解释：
+            {"intent":"DELIVERY_DIAGNOSIS|OUT_OF_SCOPE","tools":["queryOrderStatus"],"reason":"..."}
+            """);
+
     private final ChatModel chatModel;
     private final ObjectMapper objectMapper;
 
     @Override
     public DiagnosisPlan plan(String question, String orderNo) {
         try {
-            ChatResponse response = chatModel.chat(UserMessage.from(buildPrompt(question, orderNo)));
+            ChatResponse response = chatModel.chat(List.of(
+                    SYSTEM_MESSAGE,
+                    UserMessage.from(buildUserPrompt(question, orderNo))));
             logTokens(orderNo, response);
 
             String text = response.aiMessage() == null ? "" : response.aiMessage().text();
@@ -93,20 +112,13 @@ public class LlmDiagnosisPlanner implements DiagnosisPlanner {
         return text.substring(start, end + 1);
     }
 
-    private static String buildPrompt(String question, String orderNo) {
+    /**
+     * 用户提示词只承载本次调用的数据，指令部分统一放在系统提示词中。
+     */
+    private static String buildUserPrompt(String question, String orderNo) {
         return """
-                你是 ERP 到货异常诊断的路由器。只做两件事：
-                1) 判断用户问题是否与“订单到货异常诊断”相关；
-                2) 从下列工具中选择需要调用的工具。
-                可用工具：
-                - queryOrderStatus：订单状态
-                - queryLogistics：物流节点
-                - queryWarehouseOperation：仓库作业/入库状态
-                - querySupplier：供应商履约状态
                 订单号：%s
                 用户问题：%s
-                只输出 JSON，不要 Markdown，不要解释：
-                {"intent":"DELIVERY_DIAGNOSIS|OUT_OF_SCOPE","tools":["queryOrderStatus"],"reason":"..."}
                 """.formatted(
                 orderNo == null ? "未提供" : orderNo,
                 question == null ? "" : question);
