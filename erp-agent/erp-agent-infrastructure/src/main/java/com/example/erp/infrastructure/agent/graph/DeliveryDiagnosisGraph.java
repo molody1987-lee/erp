@@ -16,6 +16,7 @@ import com.example.erp.infrastructure.agent.tool.OrderStatusView;
 import com.example.erp.infrastructure.agent.tool.SupplierView;
 import com.example.erp.infrastructure.agent.tool.WarehouseView;
 import org.bsc.langgraph4j.CompiledGraph;
+import org.bsc.langgraph4j.RunnableConfig;
 import org.bsc.langgraph4j.GraphDefinition;
 import org.bsc.langgraph4j.GraphStateException;
 import org.bsc.langgraph4j.StateGraph;
@@ -59,7 +60,7 @@ public class DeliveryDiagnosisGraph {
     }
 
     public DiagnosisState invoke(Map<String, Object> input) {
-        return compiledGraph.invoke(input)
+        return compiledGraph.invoke(input, RunnableConfig.empty())
                 .orElseThrow(() -> new IllegalStateException("诊断流程图未返回结果"));
     }
 
