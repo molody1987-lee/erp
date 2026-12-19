@@ -1,6 +1,8 @@
 # 部署触发标记（可安全删除） 2026-12-04 18:40
 server:
   port: 8080
+  servlet:
+    context-path: /aftersale
 
 spring:
   application:

@@ -51,7 +51,7 @@ abstract class SalesOrderApiTestSupport {
     }
 
     protected long createOrder(String body) throws Exception {
-        String response = mockMvc.perform(post("/api/sales-orders")
+        String response = mockMvc.perform(post("/sales-orders")
                         .contentType(JSON).content(body))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value(0))
@@ -60,13 +60,13 @@ abstract class SalesOrderApiTestSupport {
     }
 
     protected void assertStatus(long id, String expected) throws Exception {
-        mockMvc.perform(get("/api/sales-orders/{id}", id))
+        mockMvc.perform(get("/sales-orders/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value(expected));
     }
 
     protected void postTransition(long id, String action, ResultMatcher expected) throws Exception {
-        mockMvc.perform(post("/api/sales-orders/{id}/" + action, id)
+        mockMvc.perform(post("/sales-orders/{id}/" + action, id)
                         .contentType(JSON).content(OPERATOR_BODY))
                 .andExpect(expected);
     }

@@ -32,7 +32,7 @@ import java.util.List;
  * 只做协议转换，禁止写业务逻辑。
  */
 @RestController
-@RequestMapping("/api/stock-transfers")
+@RequestMapping("/stock-transfers")
 @RequiredArgsConstructor
 public class StockTransferController {
 

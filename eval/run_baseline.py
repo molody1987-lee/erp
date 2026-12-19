@@ -236,7 +236,7 @@ def main() -> int:
     raw_dir = out_dir / "raw"
     raw_dir.mkdir(parents=True, exist_ok=True)
 
-    endpoint = args.base_url.rstrip("/") + "/api/delivery-diagnoses"
+    endpoint = args.base_url.rstrip("/") + "/agent/delivery-diagnoses"
     results: list[dict] = []
 
     for case in cases:

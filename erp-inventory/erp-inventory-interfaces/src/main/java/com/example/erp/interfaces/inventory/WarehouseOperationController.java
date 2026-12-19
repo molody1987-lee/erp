@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 仓库作业查询（按来源采购单号），供到货诊断使用。
  */
 @RestController
-@RequestMapping("/api/warehouse-operations")
+@RequestMapping("/warehouse-operations")
 @RequiredArgsConstructor
 public class WarehouseOperationController {
 

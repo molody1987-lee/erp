@@ -34,14 +34,14 @@ spec:
               value: "${DB_PASSWORD}"
           readinessProbe:
             httpGet:
-              path: /actuator/health/readiness
+              path: /inventory/actuator/health/readiness
               port: 8080
             initialDelaySeconds: 15
             periodSeconds: 5
             failureThreshold: 3
           livenessProbe:
             httpGet:
-              path: /actuator/health/liveness
+              path: /inventory/actuator/health/liveness
               port: 8080
             initialDelaySeconds: 30
             periodSeconds: 10

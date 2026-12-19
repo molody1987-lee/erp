@@ -34,7 +34,7 @@ import java.util.List;
  * 禁止写业务逻辑，禁止注入 Mapper/Repository。
  */
 @RestController
-@RequestMapping("/api/stock-inbounds")
+@RequestMapping("/stock-inbounds")
 @RequiredArgsConstructor
 public class StockInboundController {
 

@@ -42,20 +42,20 @@ class SalesOrderStateMachineIntegrationTest extends SalesOrderApiTestSupport {
         assertStatus(id, "PENDING_PAYMENT");
 
         postTransition(id, "pay", status().isOk());
-        mockMvc.perform(get("/api/sales-orders/{id}", id))
+        mockMvc.perform(get("/sales-orders/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PAID"))
                 .andExpect(jsonPath("$.data.payBy").value(99))
                 .andExpect(jsonPath("$.data.payAt").isNotEmpty());
 
         postTransition(id, "ship", status().isOk());
-        mockMvc.perform(get("/api/sales-orders/{id}", id))
+        mockMvc.perform(get("/sales-orders/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("SHIPPED"))
                 .andExpect(jsonPath("$.data.shipBy").value(99));
 
         postTransition(id, "sign", status().isOk());
-        mockMvc.perform(get("/api/sales-orders/{id}", id))
+        mockMvc.perform(get("/sales-orders/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("SIGNED"))
                 .andExpect(jsonPath("$.data.signBy").value(99));
@@ -128,19 +128,19 @@ class SalesOrderStateMachineIntegrationTest extends SalesOrderApiTestSupport {
     @DisplayName("删除：仅创建状态可删除（204），其他状态 409")
     void delete_should_only_allow_created() throws Exception {
         long d1 = createOrder();
-        mockMvc.perform(delete("/api/sales-orders/{id}", d1))
+        mockMvc.perform(delete("/sales-orders/{id}", d1))
                 .andExpect(status().isNoContent());
 
         long d2 = createOrder();
         postTransition(d2, "submit", status().isOk());
-        mockMvc.perform(delete("/api/sales-orders/{id}", d2))
+        mockMvc.perform(delete("/sales-orders/{id}", d2))
                 .andExpect(status().isConflict());
     }
 
     @Test
     @DisplayName("订单不存在：查询与流转均返回 404")
     void missing_order_should_return_404() throws Exception {
-        mockMvc.perform(get("/api/sales-orders/999999"))
+        mockMvc.perform(get("/sales-orders/999999"))
                 .andExpect(status().isNotFound());
         postTransition(999999L, "submit", status().isNotFound());
         postTransition(999999L, "pay", status().isNotFound());

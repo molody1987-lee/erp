@@ -37,7 +37,7 @@ class SalesOrderSpecScenariosTest extends SalesOrderApiTestSupport {
     @Test
     @DisplayName("创建成功")
     void should_return_201_with_created_status_when_create_order() throws Exception {
-        String response = mockMvc.perform(post("/api/sales-orders")
+        String response = mockMvc.perform(post("/sales-orders")
                         .contentType(JSON).content(CREATE_BODY))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value(0))
@@ -65,7 +65,7 @@ class SalesOrderSpecScenariosTest extends SalesOrderApiTestSupport {
                 """;
 
         for (String body : new String[]{emptyItems, zeroQuantity, negativeUnitPrice}) {
-            mockMvc.perform(post("/api/sales-orders").contentType(JSON).content(body))
+            mockMvc.perform(post("/sales-orders").contentType(JSON).content(body))
                     .andExpect(status().isBadRequest());
         }
     }
@@ -81,10 +81,10 @@ class SalesOrderSpecScenariosTest extends SalesOrderApiTestSupport {
                  "items":[{"productId":1,"productName":"商品A","quantity":5,"unitPrice":10.00}]}
                 """;
 
-        mockMvc.perform(put("/api/sales-orders/{id}", id).contentType(JSON).content(modifyBody))
+        mockMvc.perform(put("/sales-orders/{id}", id).contentType(JSON).content(modifyBody))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/sales-orders/{id}", id))
+        mockMvc.perform(get("/sales-orders/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("CREATED"))
                 .andExpect(jsonPath("$.data.customerName").value("修改后客户"))
@@ -97,7 +97,7 @@ class SalesOrderSpecScenariosTest extends SalesOrderApiTestSupport {
         long id = createOrder();
         postTransition(id, "submit", status().isOk());
 
-        mockMvc.perform(put("/api/sales-orders/{id}", id).contentType(JSON).content(CREATE_BODY))
+        mockMvc.perform(put("/sales-orders/{id}", id).contentType(JSON).content(CREATE_BODY))
                 .andExpect(status().isConflict());
 
         assertStatus(id, "PENDING_PAYMENT");
@@ -112,7 +112,7 @@ class SalesOrderSpecScenariosTest extends SalesOrderApiTestSupport {
 
         postTransition(id, "submit", status().isOk());
 
-        mockMvc.perform(get("/api/sales-orders/{id}", id))
+        mockMvc.perform(get("/sales-orders/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PENDING_PAYMENT"))
                 .andExpect(jsonPath("$.data.submitBy").value(99))
@@ -141,7 +141,7 @@ class SalesOrderSpecScenariosTest extends SalesOrderApiTestSupport {
 
         postTransition(id, "pay", status().isOk());
 
-        mockMvc.perform(get("/api/sales-orders/{id}", id))
+        mockMvc.perform(get("/sales-orders/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PAID"))
                 .andExpect(jsonPath("$.data.payBy").value(99))
@@ -157,7 +157,7 @@ class SalesOrderSpecScenariosTest extends SalesOrderApiTestSupport {
         long id = createOrder();
         postTransition(id, "submit", status().isOk());
 
-        mockMvc.perform(post("/api/sales-orders/{id}/pay", id)
+        mockMvc.perform(post("/sales-orders/{id}/pay", id)
                         .contentType(JSON).content(OPERATOR_BODY))
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.code").value(50201));
@@ -194,7 +194,7 @@ class SalesOrderSpecScenariosTest extends SalesOrderApiTestSupport {
 
         postTransition(id, "ship", status().isOk());
 
-        mockMvc.perform(get("/api/sales-orders/{id}", id))
+        mockMvc.perform(get("/sales-orders/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("SHIPPED"))
                 .andExpect(jsonPath("$.data.shipBy").value(99))
@@ -225,7 +225,7 @@ class SalesOrderSpecScenariosTest extends SalesOrderApiTestSupport {
 
         postTransition(id, "sign", status().isOk());
 
-        mockMvc.perform(get("/api/sales-orders/{id}", id))
+        mockMvc.perform(get("/sales-orders/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("SIGNED"))
                 .andExpect(jsonPath("$.data.signBy").value(99))
@@ -254,7 +254,7 @@ class SalesOrderSpecScenariosTest extends SalesOrderApiTestSupport {
 
         postTransition(id, "cancel", status().isOk());
 
-        mockMvc.perform(get("/api/sales-orders/{id}", id))
+        mockMvc.perform(get("/sales-orders/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("CANCELLED"))
                 .andExpect(jsonPath("$.data.cancelBy").value(99))
@@ -324,10 +324,10 @@ class SalesOrderSpecScenariosTest extends SalesOrderApiTestSupport {
     void should_delete_logically_when_delete_created() throws Exception {
         long id = createOrder();
 
-        mockMvc.perform(delete("/api/sales-orders/{id}", id))
+        mockMvc.perform(delete("/sales-orders/{id}", id))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/sales-orders/{id}", id))
+        mockMvc.perform(get("/sales-orders/{id}", id))
                 .andExpect(status().isNotFound());
     }
 
@@ -337,7 +337,7 @@ class SalesOrderSpecScenariosTest extends SalesOrderApiTestSupport {
         long id = createOrder();
         postTransition(id, "submit", status().isOk());
 
-        mockMvc.perform(delete("/api/sales-orders/{id}", id))
+        mockMvc.perform(delete("/sales-orders/{id}", id))
                 .andExpect(status().isConflict());
 
         assertStatus(id, "PENDING_PAYMENT");
@@ -384,7 +384,7 @@ class SalesOrderSpecScenariosTest extends SalesOrderApiTestSupport {
         postTransition(id, "submit", status().isOk());
         postTransition(id, "pay", status().isOk());
 
-        mockMvc.perform(get("/api/sales-orders/{id}", id))
+        mockMvc.perform(get("/sales-orders/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(id))
                 .andExpect(jsonPath("$.data.orderNo").isNotEmpty())
@@ -421,7 +421,7 @@ class SalesOrderSpecScenariosTest extends SalesOrderApiTestSupport {
         postTransition(paid2, "pay", status().isOk());
         createOrder(body); // CREATED，不应出现在 PAID 筛选结果中
 
-        mockMvc.perform(get("/api/sales-orders")
+        mockMvc.perform(get("/sales-orders")
                         .param("status", "PAID")
                         .param("customerName", "状态筛选客户"))
                 .andExpect(status().isOk())

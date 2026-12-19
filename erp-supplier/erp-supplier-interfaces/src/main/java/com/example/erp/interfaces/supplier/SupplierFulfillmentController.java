@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 供应商履约查询。
  */
 @RestController
-@RequestMapping("/api/supplier-fulfillments")
+@RequestMapping("/supplier-fulfillments")
 @RequiredArgsConstructor
 public class SupplierFulfillmentController {
 

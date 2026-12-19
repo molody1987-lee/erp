@@ -20,11 +20,60 @@ spec:
       http:
         paths:
           # 更具体的路径写在前面
-          - path: /api
+          - path: /agent
             pathType: Prefix
             backend:
               service:
                 name: erp-agent
+                port:
+                  number: 80
+          - path: /purchase
+            pathType: Prefix
+            backend:
+              service:
+                name: erp-purchase
+                port:
+                  number: 80
+          - path: /order
+            pathType: Prefix
+            backend:
+              service:
+                name: erp-order
+                port:
+                  number: 80
+          - path: /inventory
+            pathType: Prefix
+            backend:
+              service:
+                name: erp-inventory
+                port:
+                  number: 80
+          - path: /logistics
+            pathType: Prefix
+            backend:
+              service:
+                name: erp-logistics
+                port:
+                  number: 80
+          - path: /supplier
+            pathType: Prefix
+            backend:
+              service:
+                name: erp-supplier
+                port:
+                  number: 80
+          - path: /gateway
+            pathType: Prefix
+            backend:
+              service:
+                name: erp-mcp-gateway
+                port:
+                  number: 80
+          - path: /aftersale
+            pathType: Prefix
+            backend:
+              service:
+                name: erp-aftersale
                 port:
                   number: 80
           - path: /

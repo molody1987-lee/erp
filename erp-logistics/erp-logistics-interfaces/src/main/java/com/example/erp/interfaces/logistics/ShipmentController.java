@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 物流轨迹查询。
  */
 @RestController
-@RequestMapping("/api/shipments")
+@RequestMapping("/shipments")
 @RequiredArgsConstructor
 public class ShipmentController {
 

@@ -33,17 +33,17 @@ spec:
             - name: SPRING_DATASOURCE_PASSWORD
               value: "${DB_PASSWORD}"
             - name: INVENTORY_BASE_URL
-              value: "http://erp-inventory"
+              value: "http://erp-inventory/inventory"
           readinessProbe:
             httpGet:
-              path: /actuator/health/readiness
+              path: /order/actuator/health/readiness
               port: 8080
             initialDelaySeconds: 15
             periodSeconds: 5
             failureThreshold: 3
           livenessProbe:
             httpGet:
-              path: /actuator/health/liveness
+              path: /order/actuator/health/liveness
               port: 8080
             initialDelaySeconds: 30
             periodSeconds: 10

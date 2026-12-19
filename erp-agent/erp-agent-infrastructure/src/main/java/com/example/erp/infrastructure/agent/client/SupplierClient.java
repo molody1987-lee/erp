@@ -10,6 +10,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 @FeignClient(name = "erp-supplier", url = "${erp.supplier.base-url}")
 public interface SupplierClient {
 
-    @GetMapping("/api/supplier-fulfillments/{orderNo}")
+    @GetMapping("/supplier-fulfillments/{orderNo}")
     ApiEnvelope<SupplierFulfillmentDTO> get(@PathVariable("orderNo") String orderNo);
 }

@@ -28,23 +28,23 @@ spec:
               value: "${SPRING_PROFILES_ACTIVE}"
             # 下游业务服务（集群内 Service）
             - name: PURCHASE_BASE_URL
-              value: "http://erp-purchase"
+              value: "http://erp-purchase/purchase"
             - name: INVENTORY_BASE_URL
-              value: "http://erp-inventory"
+              value: "http://erp-inventory/inventory"
             - name: LOGISTICS_BASE_URL
-              value: "http://erp-logistics"
+              value: "http://erp-logistics/logistics"
             - name: SUPPLIER_BASE_URL
-              value: "http://erp-supplier"
+              value: "http://erp-supplier/supplier"
           readinessProbe:
             httpGet:
-              path: /actuator/health/readiness
+              path: /gateway/actuator/health/readiness
               port: 8080
             initialDelaySeconds: 15
             periodSeconds: 5
             failureThreshold: 3
           livenessProbe:
             httpGet:
-              path: /actuator/health/liveness
+              path: /gateway/actuator/health/liveness
               port: 8080
             initialDelaySeconds: 30
             periodSeconds: 10

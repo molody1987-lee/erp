@@ -20,7 +20,7 @@ import java.util.List;
  * 单据锁定 Controller（给 erp-order 通过 OpenFeign 调用）。
  */
 @RestController
-@RequestMapping("/api/reservations")
+@RequestMapping("/reservations")
 @RequiredArgsConstructor
 public class StockReservationController {
 

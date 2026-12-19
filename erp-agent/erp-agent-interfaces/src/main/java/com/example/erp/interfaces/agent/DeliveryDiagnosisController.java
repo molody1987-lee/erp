@@ -19,7 +19,7 @@ import java.util.List;
  * 到货异常诊断入口：只做协议转换与调用 QueryHandler。
  */
 @RestController
-@RequestMapping("/api/delivery-diagnoses")
+@RequestMapping("/delivery-diagnoses")
 @RequiredArgsConstructor
 public class DeliveryDiagnosisController {
 

@@ -73,20 +73,20 @@ jobs:
 
           changed = [line.strip() for line in open('/tmp/changed.txt') if line.strip()]
           services = [
-              ("order", "erp-order", "erp_order", "erp-order/k8s/erp-order-deployment.yaml", "java"),
-              ("inventory", "erp-inventory", "erp_inventory", "erp-inventory/k8s/erp-inventory-deployment.yaml", "java"),
-              ("purchase", "erp-purchase", "erp_purchase", "erp-purchase/k8s/erp-purchase-deployment.yaml", "java"),
-              ("agent", "erp-agent", "", "erp-agent/k8s/erp-agent-deployment.yaml", "java"),
-              ("logistics", "erp-logistics", "erp_logistics", "erp-logistics/k8s/erp-logistics-deployment.yaml", "java"),
-              ("supplier", "erp-supplier", "erp_supplier", "erp-supplier/k8s/erp-supplier-deployment.yaml", "java"),
-              ("gateway", "erp-mcp-gateway", "", "erp-mcp-gateway/k8s/erp-mcp-gateway-deployment.yaml", "java"),
-              ("aftersale", "erp-aftersale", "erp_aftersale", "erp-aftersale/k8s/erp-aftersale-deployment.yaml", "java"),
-              ("web", "erp-web", "", "erp-web/k8s/erp-web-deployment.yaml", "web"),
+              ("order", "erp-order", "erp_order", "erp-order/k8s/erp-order-deployment.yaml", "java", "order"),
+              ("inventory", "erp-inventory", "erp_inventory", "erp-inventory/k8s/erp-inventory-deployment.yaml", "java", "inventory"),
+              ("purchase", "erp-purchase", "erp_purchase", "erp-purchase/k8s/erp-purchase-deployment.yaml", "java", "purchase"),
+              ("agent", "erp-agent", "", "erp-agent/k8s/erp-agent-deployment.yaml", "java", "agent"),
+              ("logistics", "erp-logistics", "erp_logistics", "erp-logistics/k8s/erp-logistics-deployment.yaml", "java", "logistics"),
+              ("supplier", "erp-supplier", "erp_supplier", "erp-supplier/k8s/erp-supplier-deployment.yaml", "java", "supplier"),
+              ("gateway", "erp-mcp-gateway", "", "erp-mcp-gateway/k8s/erp-mcp-gateway-deployment.yaml", "java", "gateway"),
+              ("aftersale", "erp-aftersale", "erp_aftersale", "erp-aftersale/k8s/erp-aftersale-deployment.yaml", "java", "aftersale"),
+              ("web", "erp-web", "", "erp-web/k8s/erp-web-deployment.yaml", "web", ""),
           ]
           root_changed = "pom.xml" in changed
           ci, deploy = [], []
           web_changed = False
-          for key, module, schema, manifest, kind in services:
+          for key, module, schema, manifest, kind, prefix in services:
               # pom.xml 只影响后端聚合构建，前端只看自身目录变更
               matched = any(f.startswith(module + "/") for f in changed) or (kind == "java" and root_changed)
               if not matched:
@@ -96,7 +96,7 @@ jobs:
               else:
                   web_changed = True
               deploy.append({"key": key, "service": module, "schema": schema,
-                             "manifest": manifest, "type": kind})
+                             "manifest": manifest, "type": kind, "prefix": prefix})
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write("ci=" + json.dumps(ci) + "\n")
               f.write("deploy=" + json.dumps(deploy) + "\n")
@@ -302,7 +302,7 @@ jobs:
           PF_PID=$!
           trap 'kill $PF_PID 2>/dev/null || true' EXIT
           for i in $(seq 1 18); do
-            STATUS=$(curl -s --max-time 3 http://127.0.0.1:18080/actuator/health/readiness || true)
+            STATUS=$(curl -s --max-time 3 http://127.0.0.1:18080/${{ matrix.prefix }}/actuator/health/readiness || true)
             echo "attempt $i: $STATUS"
             if echo "$STATUS" | grep -q '"status":"UP"'; then
               echo "OK: application is READY"

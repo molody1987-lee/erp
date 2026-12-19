@@ -31,7 +31,7 @@ spec:
             - name: AGENT_DATA_SOURCE
               value: "mcp"
             - name: MCP_GATEWAY_URL
-              value: "http://erp-mcp-gateway/mcp"
+              value: "http://erp-mcp-gateway/gateway/mcp"
             # 模型配置；api-key 从 K8s Secret 注入，缺失时自动降级为规则版
             - name: AGENT_LLM_ENABLED
               value: "true"
@@ -47,14 +47,14 @@ spec:
                   optional: true
           readinessProbe:
             httpGet:
-              path: /actuator/health/readiness
+              path: /agent/actuator/health/readiness
               port: 8080
             initialDelaySeconds: 15
             periodSeconds: 5
             failureThreshold: 3
           livenessProbe:
             httpGet:
-              path: /actuator/health/liveness
+              path: /agent/actuator/health/liveness
               port: 8080
             initialDelaySeconds: 30
             periodSeconds: 10

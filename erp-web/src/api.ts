@@ -8,7 +8,7 @@ export function extractOrderNo(text: string): string | null {
 }
 
 export async function diagnose(orderNo: string, question: string): Promise<DiagnosisResult> {
-  const response = await fetch('/api/delivery-diagnoses', {
+  const response = await fetch('/agent/delivery-diagnoses', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ orderNo, operatorId: 1, question }),

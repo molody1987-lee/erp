@@ -102,7 +102,7 @@ erp-{context}/                        # 服务根（packaging=pom），对应一
 
 ## 7. 接口层约束
 
-1. 路由统一 `/api/{resources}`，资源名使用复数 kebab-case。
+1. 每个服务必须配置 `server.servlet.context-path` 作为模块前缀（如 `/agent`、`/order`、`/inventory`），用于网关按路径分流；Controller 只声明资源路径，禁止再写 `/api` 段，资源名使用复数 kebab-case。
 2. 统一响应体 `ApiResponse<T>`；创建返回 `201`，删除返回 `204`，其余 `200`。
 3. `Request`/`Response` 与 `Command`/`View` 严格分离，全部使用 `record`；校验注解（`@NotNull`、`@Valid`）只加在 Request。
 4. Controller 只做协议转换（Request → Command、View → Response）和调用 Handler，禁止写业务逻辑。

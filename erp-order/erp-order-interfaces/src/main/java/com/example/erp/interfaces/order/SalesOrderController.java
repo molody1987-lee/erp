@@ -55,7 +55,7 @@ import java.time.LocalTime;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/sales-orders")
+@RequestMapping("/sales-orders")
 @RequiredArgsConstructor
 public class SalesOrderController {
 

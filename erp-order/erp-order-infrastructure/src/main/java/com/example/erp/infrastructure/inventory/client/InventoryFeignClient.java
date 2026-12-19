@@ -22,13 +22,13 @@ public interface InventoryFeignClient {
     /**
      * 创建库存锁定（销售订单确认时调用）。
      */
-    @PostMapping("/api/reservations")
+    @PostMapping("/reservations")
     FeignApiResponse<CreateReservationResultDTO> reserve(@RequestBody CreateReservationDTO request);
 
     /**
      * 释放库存锁定（销售订单取消时调用）。
      */
-    @PostMapping("/api/reservations/{reservationNo}/release")
+    @PostMapping("/reservations/{reservationNo}/release")
     FeignApiResponse<Void> release(@PathVariable String reservationNo,
                                    @RequestBody ReleaseReservationDTO request);
 }
