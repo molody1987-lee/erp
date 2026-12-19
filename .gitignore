@@ -24,3 +24,4 @@ __pycache__/
 # 前端工程
 erp-web/node_modules/
 erp-web/dist/
+erp-web/.vite/
