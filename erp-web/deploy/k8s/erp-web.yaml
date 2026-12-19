@@ -1,0 +1,93 @@
+# 前端静态站点：Deployment + Service + Ingress
+# 使用前替换：镜像仓库命名空间、host、TLS secret、后端 Service 名与端口
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: erp-web
+  namespace: erp
+  labels:
+    app: erp-web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: erp-web
+  template:
+    metadata:
+      labels:
+        app: erp-web
+    spec:
+      containers:
+        - name: erp-web
+          image: registry.cn-hangzhou.aliyuncs.com/erp/erp-web:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: erp-web
+  namespace: erp
+  labels:
+    app: erp-web
+spec:
+  selector:
+    app: erp-web
+  ports:
+    - port: 80
+      targetPort: 80
+---
+# 同域按路径分流：/api 交给 agent，其余交给前端静态站点，避免跨域
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: erp
+  namespace: erp
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    # 如使用阿里云 ALB Ingress，改为 conditions 注解做路径条件：
+    # alb.ingress.kubernetes.io/conditions.erp-agent: '[{"type":"PathPattern","pathPatternConfig":{"values":["/api/*"]}}]'
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - erp.example.com
+      secretName: erp-tls
+  rules:
+    - host: erp.example.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: erp-agent
+                port:
+                  number: 8083
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: erp-web
+                port:
+                  number: 80
