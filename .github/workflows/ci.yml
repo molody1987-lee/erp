@@ -22,6 +22,7 @@ on:
           - erp-supplier
           - erp-mcp-gateway
           - erp-aftersale
+          - erp-web
 
 permissions:
   contents: read
@@ -34,6 +35,7 @@ jobs:
     outputs:
       ci: ${{ steps.matrix.outputs.ci }}
       deploy: ${{ steps.matrix.outputs.deploy }}
+      web: ${{ steps.matrix.outputs.web }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,7 +50,8 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             MANUAL="${{ inputs.service }}"
             if [ "$MANUAL" = "all" ]; then
-              CHANGED="pom.xml"
+              # pom.xml 触发全部后端服务，erp-web/__manual__ 触发前端
+              CHANGED=$'pom.xml\nerp-web/__manual__'
             else
               CHANGED="$MANUAL/__manual__"
             fi
@@ -70,24 +73,35 @@ jobs:
 
           changed = [line.strip() for line in open('/tmp/changed.txt') if line.strip()]
           services = [
-              ("order", "erp-order", "erp_order", "erp-order/k8s/erp-order-deployment.yaml"),
-              ("inventory", "erp-inventory", "erp_inventory", "erp-inventory/k8s/erp-inventory-deployment.yaml"),
-              ("purchase", "erp-purchase", "erp_purchase", "erp-purchase/k8s/erp-purchase-deployment.yaml"),
-              ("agent", "erp-agent", "", "erp-agent/k8s/erp-agent-deployment.yaml"),
-              ("logistics", "erp-logistics", "erp_logistics", "erp-logistics/k8s/erp-logistics-deployment.yaml"),
-              ("supplier", "erp-supplier", "erp_supplier", "erp-supplier/k8s/erp-supplier-deployment.yaml"),
-              ("gateway", "erp-mcp-gateway", "", "erp-mcp-gateway/k8s/erp-mcp-gateway-deployment.yaml"),
-              ("aftersale", "erp-aftersale", "erp_aftersale", "erp-aftersale/k8s/erp-aftersale-deployment.yaml"),
+              ("order", "erp-order", "erp_order", "erp-order/k8s/erp-order-deployment.yaml", "java"),
+              ("inventory", "erp-inventory", "erp_inventory", "erp-inventory/k8s/erp-inventory-deployment.yaml", "java"),
+              ("purchase", "erp-purchase", "erp_purchase", "erp-purchase/k8s/erp-purchase-deployment.yaml", "java"),
+              ("agent", "erp-agent", "", "erp-agent/k8s/erp-agent-deployment.yaml", "java"),
+              ("logistics", "erp-logistics", "erp_logistics", "erp-logistics/k8s/erp-logistics-deployment.yaml", "java"),
+              ("supplier", "erp-supplier", "erp_supplier", "erp-supplier/k8s/erp-supplier-deployment.yaml", "java"),
+              ("gateway", "erp-mcp-gateway", "", "erp-mcp-gateway/k8s/erp-mcp-gateway-deployment.yaml", "java"),
+              ("aftersale", "erp-aftersale", "erp_aftersale", "erp-aftersale/k8s/erp-aftersale-deployment.yaml", "java"),
+              ("web", "erp-web", "", "erp-web/k8s/erp-web-deployment.yaml", "web"),
           ]
           root_changed = "pom.xml" in changed
           ci, deploy = [], []
-          for key, module, schema, manifest in services:
-              if root_changed or any(f.startswith(module + "/") for f in changed):
+          web_changed = False
+          for key, module, schema, manifest, kind in services:
+              # pom.xml 只影响后端聚合构建，前端只看自身目录变更
+              matched = any(f.startswith(module + "/") for f in changed) or (kind == "java" and root_changed)
+              if not matched:
+                  continue
+              if kind == "java":
                   ci.append({"key": key, "module": module})
-                  deploy.append({"key": key, "service": module, "schema": schema, "manifest": manifest})
+              else:
+                  web_changed = True
+              deploy.append({"key": key, "service": module, "schema": schema,
+                             "manifest": manifest, "type": kind})
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write("ci=" + json.dumps(ci) + "\n")
               f.write("deploy=" + json.dumps(deploy) + "\n")
+              f.write("web=" + ("true" if web_changed else "false") + "\n")
+          print("web:", web_changed)
           print("ci:", ci)
           print("deploy:", deploy)
           PYEOF
@@ -104,9 +118,33 @@ jobs:
       java-version: '25'
       maven-command: 'mvn -B -f ${{ matrix.module }}/pom.xml package'
 
+  # 前端不走 Maven，单独跑 Node 构建（类型检查 + 生产打包）
+  web-ci:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: erp-web/package-lock.json
+      - name: Install dependencies
+        working-directory: erp-web
+        run: npm ci
+      - name: Type check and build
+        working-directory: erp-web
+        run: npm run build
+
   deploy:
-    needs: [ changes, ci ]
-    if: github.event_name != 'pull_request' && needs.changes.outputs.deploy != '[]'
+    needs: [ changes, ci, web-ci ]
+    # ci 或 web-ci 因无变更被跳过时，deploy 仍需要按矩阵执行
+    if: |
+      !cancelled()
+      && github.event_name != 'pull_request'
+      && needs.changes.outputs.deploy != '[]'
     runs-on: ubuntu-latest
     # 绑定环境后，production 的 Environment secrets 才可见
     environment: production
@@ -148,6 +186,7 @@ jobs:
           exit 1
 
       - name: Set up JDK
+        if: matrix.type == 'java'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -155,6 +194,7 @@ jobs:
           cache: maven
 
       - name: Build jar
+        if: matrix.type == 'java'
         env:
           SERVICE: ${{ matrix.service }}
         run: |
@@ -178,9 +218,15 @@ jobs:
         env:
           ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
           SERVICE: ${{ matrix.service }}
+          TYPE: ${{ matrix.type }}
         run: |
           IMAGE="${ACR_REGISTRY}/molody1987_lee/${SERVICE}:${GITHUB_SHA}"
-          docker build -f "${SERVICE}/Dockerfile" --build-arg JAR_FILE="$JAR" -t "$IMAGE" .
+          if [ "$TYPE" = "web" ]; then
+            # 前端用多阶段构建：镜像内完成 npm ci + vite build，上下文为 erp-web 目录
+            docker build -f "${SERVICE}/Dockerfile" -t "$IMAGE" "${SERVICE}"
+          else
+            docker build -f "${SERVICE}/Dockerfile" --build-arg JAR_FILE="$JAR" -t "$IMAGE" .
+          fi
           docker push "$IMAGE"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
 
@@ -194,6 +240,7 @@ jobs:
 
       # 解析 profile 与数据源
       - name: Resolve runtime environment
+        if: matrix.type == 'java'
         env:
           DB_HOST: ${{ secrets.DB_HOST }}
           DB_USERNAME: ${{ secrets.DB_USERNAME }}
@@ -221,16 +268,19 @@ jobs:
       - name: Deploy to ACK
         env:
           APP: ${{ matrix.service }}
+          TYPE: ${{ matrix.type }}
         run: |
           kubectl set image "deployment/$APP" "$APP=$IMAGE"
-          if [ -n "$DB_URL" ]; then
-            kubectl set env "deployment/$APP" \
-              SPRING_PROFILES_ACTIVE="$SPRING_PROFILES_ACTIVE" \
-              SPRING_DATASOURCE_URL="$DB_URL" \
-              SPRING_DATASOURCE_USERNAME="$DB_USERNAME" \
-              SPRING_DATASOURCE_PASSWORD="$DB_PASSWORD"
-          else
-            kubectl set env "deployment/$APP" SPRING_PROFILES_ACTIVE="$SPRING_PROFILES_ACTIVE"
+          if [ "$TYPE" = "java" ]; then
+            if [ -n "$DB_URL" ]; then
+              kubectl set env "deployment/$APP" \
+                SPRING_PROFILES_ACTIVE="$SPRING_PROFILES_ACTIVE" \
+                SPRING_DATASOURCE_URL="$DB_URL" \
+                SPRING_DATASOURCE_USERNAME="$DB_USERNAME" \
+                SPRING_DATASOURCE_PASSWORD="$DB_PASSWORD"
+            else
+              kubectl set env "deployment/$APP" SPRING_PROFILES_ACTIVE="$SPRING_PROFILES_ACTIVE"
+            fi
           fi
           if ! kubectl rollout status "deployment/$APP" --timeout=180s; then
             echo "::error::rollout 超时，输出诊断信息"
@@ -243,6 +293,7 @@ jobs:
 
       # 主动探活：port-forward + curl，避免依赖镜像内的 wget
       - name: Verify deployment health
+        if: matrix.type == 'java'
         env:
           APP: ${{ matrix.service }}
         run: |
@@ -262,4 +313,28 @@ jobs:
           cat /tmp/port-forward.log || true
           kubectl logs "deploy/$APP" --tail=100
           kubectl describe pod -l "app=$APP"
+          exit 1
+
+      # 前端探活：nginx 监听 80，检查首页 200 且包含挂载点
+      - name: Verify web deployment health
+        if: matrix.type == 'web'
+        env:
+          APP: ${{ matrix.service }}
+        run: |
+          kubectl port-forward "deployment/$APP" 18080:80 > /tmp/port-forward.log 2>&1 &
+          PF_PID=$!
+          trap 'kill $PF_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 12); do
+            CODE=$(curl -s -o /tmp/index.html -w '%{http_code}' --max-time 3 http://127.0.0.1:18080/ || true)
+            echo "attempt $i: HTTP $CODE"
+            if [ "$CODE" = "200" ] && grep -q 'id="root"' /tmp/index.html; then
+              echo "OK: web is READY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::前端首页 60 秒内未就绪"
+          cat /tmp/port-forward.log || true
+          kubectl logs "deploy/$APP" --tail=100 || true
+          kubectl describe pod -l "app=$APP" || true
           exit 1
