@@ -20,3 +20,7 @@ application-local.yml
 # 评估产物（保留 eval/datasets 与运行脚本）
 eval/runs/
 __pycache__/
+
+# 前端工程
+erp-web/node_modules/
+erp-web/dist/
