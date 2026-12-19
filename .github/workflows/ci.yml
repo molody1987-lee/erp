@@ -140,9 +140,10 @@ jobs:
 
   deploy:
     needs: [ changes, ci, web-ci ]
-    # ci 或 web-ci 因无变更被跳过时，deploy 仍需要按矩阵执行
+    # 依赖 job 因无变更被跳过时仍要部署；但 CI 失败或取消必须阻断，不能把编译不过的服务推上线
     if: |
       !cancelled()
+      && !failure()
       && github.event_name != 'pull_request'
       && needs.changes.outputs.deploy != '[]'
     runs-on: ubuntu-latest
