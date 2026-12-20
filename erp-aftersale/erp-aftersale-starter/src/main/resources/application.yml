@@ -1,6 +1,6 @@
 # 部署触发标记（可安全删除） 2026-12-04 18:40
 server:
-  port: 8080
+  port: 8087
   servlet:
     context-path: /aftersale
 
@@ -38,3 +38,8 @@ management:
       group:
         readiness:
           include: "readinessState,db"
+
+# 日志格式：每行日志前缀追加 MDC 中的 traceId（无值时输出空串）
+logging:
+  pattern:
+    level: "%5p [%X{traceId:-}]"

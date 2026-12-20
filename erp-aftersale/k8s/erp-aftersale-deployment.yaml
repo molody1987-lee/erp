@@ -20,10 +20,10 @@ spec:
         - name: erp-aftersale
           image: ${IMAGE}
           ports:
-            - containerPort: 8080
+            - containerPort: 8087
           env:
             - name: SERVER_PORT
-              value: "8080"
+              value: "8087"
             - name: SPRING_PROFILES_ACTIVE
               value: "${SPRING_PROFILES_ACTIVE}"
             - name: SPRING_DATASOURCE_URL
@@ -35,14 +35,14 @@ spec:
           readinessProbe:
             httpGet:
               path: /aftersale/actuator/health/readiness
-              port: 8080
+              port: 8087
             initialDelaySeconds: 15
             periodSeconds: 5
             failureThreshold: 3
           livenessProbe:
             httpGet:
               path: /aftersale/actuator/health/liveness
-              port: 8080
+              port: 8087
             initialDelaySeconds: 30
             periodSeconds: 10
             failureThreshold: 3
@@ -66,5 +66,5 @@ spec:
   ports:
     - protocol: TCP
       port: 80
-      targetPort: 8080
+      targetPort: 8087
   type: ClusterIP
