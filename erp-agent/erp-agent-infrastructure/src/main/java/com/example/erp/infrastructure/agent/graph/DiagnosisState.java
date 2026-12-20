@@ -24,6 +24,11 @@ public class DiagnosisState extends AgentState {
         return this.<String>value("orderNo").orElse("");
     }
 
+    /** 调用链 traceId，由入口写入，节点内恢复到 MDC 后用于日志与 Feign 透传 */
+    public String traceId() {
+        return this.<String>value("traceId").orElse("");
+    }
+
     public String question() {
         return this.<String>value("question").orElse("");
     }

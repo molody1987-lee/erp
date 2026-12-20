@@ -44,3 +44,8 @@ erp:
     base-url: ${LOGISTICS_BASE_URL:http://localhost:8084/logistics}
   supplier:
     base-url: ${SUPPLIER_BASE_URL:http://localhost:8085/supplier}
+
+# 日志格式：每行日志前缀追加 MDC 中的 traceId（无值时输出空串）
+logging:
+  pattern:
+    level: "%5p [%X{traceId:-}]"

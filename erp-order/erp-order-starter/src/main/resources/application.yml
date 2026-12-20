@@ -62,3 +62,8 @@ management:
 # 下游服务地址
 inventory:
   base-url: ${INVENTORY_BASE_URL:http://localhost:8082/inventory}
+
+# 日志格式：每行日志前缀追加 MDC 中的 traceId（无值时输出空串）
+logging:
+  pattern:
+    level: "%5p [%X{traceId:-}]"

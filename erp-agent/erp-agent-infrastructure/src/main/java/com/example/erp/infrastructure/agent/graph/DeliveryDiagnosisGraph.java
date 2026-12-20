@@ -20,6 +20,7 @@ import org.bsc.langgraph4j.GraphInput;
 import org.bsc.langgraph4j.RunnableConfig;
 import org.bsc.langgraph4j.GraphDefinition;
 import org.bsc.langgraph4j.GraphStateException;
+import org.slf4j.MDC;
 import org.bsc.langgraph4j.StateGraph;
 import org.springframework.stereotype.Component;
 
@@ -27,6 +28,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import static org.bsc.langgraph4j.action.AsyncEdgeAction.edge_async;
 import static org.bsc.langgraph4j.action.AsyncNodeAction.node_async;
@@ -68,10 +70,11 @@ public class DeliveryDiagnosisGraph {
     private CompiledGraph<DiagnosisState> buildGraph() {
         StateGraph<DiagnosisState> graph = new StateGraph<>(DiagnosisState::new);
         try {
-            graph.addNode(NODE_COLLECT, node_async(this::collect));
-            graph.addNode(NODE_JUDGE, node_async(this::judge));
-            graph.addNode(NODE_GATE, node_async(this::gate));
-            graph.addNode(NODE_OUTPUT, node_async(this::output));
+            // 节点运行在图的线程池上，MDC 不跨线程，需从 state 恢复后再执行
+            graph.addNode(NODE_COLLECT, node_async(state -> withTrace(state, () -> collect(state))));
+            graph.addNode(NODE_JUDGE, node_async(state -> withTrace(state, () -> judge(state))));
+            graph.addNode(NODE_GATE, node_async(state -> withTrace(state, () -> gate(state))));
+            graph.addNode(NODE_OUTPUT, node_async(state -> withTrace(state, () -> output(state))));
 
             graph.addEdge(GraphDefinition.START, NODE_COLLECT);
             graph.addConditionalEdges(NODE_COLLECT,
@@ -89,6 +92,24 @@ public class DeliveryDiagnosisGraph {
     }
 
     // ---------- 节点一：信息收集 ----------
+
+    /**
+     * 从状态恢复 MDC 后执行节点。
+     * <p>
+     * 节点由 LangGraph4j 调度到独立线程，Servlet 过滤器写入的 MDC 不会自动继承，
+     * 不恢复会导致日志缺失 traceId、Feign 出站头为空。
+     */
+    private Map<String, Object> withTrace(DiagnosisState state, Supplier<Map<String, Object>> body) {
+        String traceId = state.traceId();
+        if (traceId != null && !traceId.isBlank()) {
+            MDC.put("traceId", traceId);
+        }
+        try {
+            return body.get();
+        } finally {
+            MDC.remove("traceId");
+        }
+    }
 
     private Map<String, Object> collect(DiagnosisState state) {
         long startedAt = System.nanoTime();

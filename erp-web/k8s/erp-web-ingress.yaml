@@ -9,6 +9,19 @@ metadata:
     app: erp-web
   annotations:
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    # 超时：agent 可能调用模型，读超时放宽到 60s
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "5"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "30"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    # 重试：仅对下游错误/超时重试，最多 2 次
+    # 诊断接口是只读 POST，重复调用无副作用
+    nginx.ingress.kubernetes.io/proxy-next-upstream: "error timeout http_502 http_503 http_504"
+    nginx.ingress.kubernetes.io/proxy-next-upstream-tries: "2"
+    # 限流：按来源 IP，每秒 20 请求、突发 60、并发连接 50
+    nginx.ingress.kubernetes.io/limit-rps: "20"
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: "3"
+    nginx.ingress.kubernetes.io/limit-connections: "50"
+    nginx.ingress.kubernetes.io/proxy-body-size: "2m"
 spec:
   ingressClassName: nginx
   tls:

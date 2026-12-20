@@ -54,3 +54,8 @@ management:
       enabled: true
     readinessstate:
       enabled: true
+
+# 日志格式：每行日志前缀追加 MDC 中的 traceId（无值时输出空串）
+logging:
+  pattern:
+    level: "%5p [%X{traceId:-}]"
