@@ -6,6 +6,7 @@ const ROOT_CAUSE_LABELS: Record<string, string> = {
   LOGISTICS_DELAYED: '物流延迟',
   WAREHOUSE_PENDING_INBOUND: '待入库',
   WAREHOUSE_INBOUND_REJECTED: '入库被拒',
+  NO_ANOMALY: '正常签收',
   DATA_CONTRADICTION: '数据矛盾',
   EVIDENCE_GAP: '证据缺口',
   UNDETERMINED: '无法判定',

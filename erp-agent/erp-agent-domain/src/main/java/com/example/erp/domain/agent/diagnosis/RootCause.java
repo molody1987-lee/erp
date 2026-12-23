@@ -14,6 +14,8 @@ public enum RootCause {
     WAREHOUSE_INBOUND_REJECTED,
     /** 供应商缺货 */
     SUPPLIER_OUT_OF_STOCK,
+    /** 正常签收：物流已到仓、仓库已完成入库、供应商履约正常 */
+    NO_ANOMALY,
     /** 数据矛盾：物流与仓库状态互相冲突 */
     DATA_CONTRADICTION,
     /** 证据缺口：关键工具调用失败，禁止推断 */

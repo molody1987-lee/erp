@@ -29,8 +29,9 @@ public class LlmDiagnosisPlanner implements DiagnosisPlanner {
 
     /**
      * 固定角色与输出格式放在系统提示词中，与用户输入隔离，降低提示注入风险。
+     * 单独抽成文本常量，便于原样落日志排查「模型为什么选错工具」。
      */
-    private static final SystemMessage SYSTEM_MESSAGE = SystemMessage.from("""
+    private static final String SYSTEM_PROMPT_TEXT = """
             你是 ERP 到货异常诊断的路由器。只做两件事：
             1) 判断用户问题是否与“订单到货异常诊断”相关；
             2) 从下列工具中选择需要调用的工具。
@@ -41,20 +42,33 @@ public class LlmDiagnosisPlanner implements DiagnosisPlanner {
             - querySupplier：供应商履约状态
             只输出 JSON，不要 Markdown，不要解释：
             {"intent":"DELIVERY_DIAGNOSIS|OUT_OF_SCOPE","tools":["queryOrderStatus"],"reason":"..."}
-            """);
+            """;
+
+    private static final SystemMessage SYSTEM_MESSAGE = SystemMessage.from(SYSTEM_PROMPT_TEXT);
 
     private final ChatModel chatModel;
     private final ObjectMapper objectMapper;
 
     @Override
     public DiagnosisPlan plan(String question, String orderNo) {
+        String userPrompt = buildUserPrompt(question, orderNo);
+        // prompt 原样落日志：模型选错工具时，看不到输入就无法判断是提示词问题还是模型问题
+        log.info("agent.llm.prompt orderNo={} systemPrompt={} userPrompt={}",
+                orderNo, oneLine(SYSTEM_PROMPT_TEXT), oneLine(userPrompt));
+
+        long startedAt = System.nanoTime();
         try {
             ChatResponse response = chatModel.chat(List.of(
                     SYSTEM_MESSAGE,
-                    UserMessage.from(buildUserPrompt(question, orderNo))));
+                    UserMessage.from(userPrompt)));
+            long costMs = elapsedMs(startedAt);
             logTokens(orderNo, response);
 
             String text = response.aiMessage() == null ? "" : response.aiMessage().text();
+            // 原始输出先落日志再解析：能区分「模型没返回 JSON」与「JSON 字段不合法」两类失败
+            log.info("agent.llm.response orderNo={} costMs={} raw={}",
+                    orderNo, costMs, oneLine(text));
+
             PlanJson plan = objectMapper.readValue(extractJson(text), PlanJson.class);
 
             DiagnosisIntent intent = "OUT_OF_SCOPE".equalsIgnoreCase(plan.intent())
@@ -69,14 +83,26 @@ public class LlmDiagnosisPlanner implements DiagnosisPlanner {
                 tools = EnumSet.allOf(DiagnosisTool.class);
             }
 
-            log.info("agent.llm orderNo={} intent={} tools={} reason={}",
-                    orderNo, intent, tools, plan.reason());
+            log.info("agent.llm orderNo={} intent={} tools={} reason={} costMs={}",
+                    orderNo, intent, tools, plan.reason(), costMs);
             return new DiagnosisPlan(intent, tools, orderNo);
         } catch (Exception e) {
-            log.warn("agent.llm orderNo={} fallback=all-tools error={}", orderNo, e.toString());
+            log.warn("agent.llm orderNo={} costMs={} fallback=all-tools error={}",
+                    orderNo, elapsedMs(startedAt), e.toString());
             return new DiagnosisPlan(
                     DiagnosisIntent.DELIVERY_DIAGNOSIS, EnumSet.allOf(DiagnosisTool.class), orderNo);
         }
+    }
+
+    /**
+     * 日志统一按 key=value 单行输出，换行必须转义，否则一条记录会被拆成多行无法检索。
+     */
+    private static String oneLine(String text) {
+        return text == null ? "" : text.replace("\r", "").replace("\n", "\\n");
+    }
+
+    private static long elapsedMs(long startedAtNanos) {
+        return (System.nanoTime() - startedAtNanos) / 1_000_000;
     }
 
     private static Set<DiagnosisTool> toTools(List<String> toolNames) {

@@ -43,6 +43,50 @@ class DiagnosisRulesTest {
     }
 
     @Test
+    void should_judge_no_anomaly_when_arrived_and_inbound() {
+        DeliveryFacts facts = new DeliveryFacts(
+                OrderStatus.DELIVERED,
+                LogisticsStatus.ARRIVED_AT_WAREHOUSE,
+                WarehouseStatus.INBOUND,
+                SupplierStatus.NORMAL);
+
+        assertThat(DiagnosisRules.judge(facts)).isEqualTo(RootCause.NO_ANOMALY);
+    }
+
+    @Test
+    void should_not_judge_no_anomaly_when_supplier_evidence_missing() {
+        DeliveryFacts facts = new DeliveryFacts(
+                OrderStatus.DELIVERED,
+                LogisticsStatus.ARRIVED_AT_WAREHOUSE,
+                WarehouseStatus.INBOUND,
+                null);
+
+        assertThat(DiagnosisRules.judge(facts)).isEqualTo(RootCause.UNDETERMINED);
+    }
+
+    @Test
+    void should_mark_evidence_insufficient_when_field_missing_and_undetermined() {
+        DeliveryFacts facts = new DeliveryFacts(
+                OrderStatus.CONFIRMED,
+                LogisticsStatus.IN_TRANSIT,
+                WarehouseStatus.NOT_INBOUND,
+                null);
+
+        assertThat(DiagnosisRules.isEvidenceInsufficient(facts)).isTrue();
+    }
+
+    @Test
+    void should_not_mark_insufficient_when_certain_conclusion_reached_despite_missing_field() {
+        DeliveryFacts facts = new DeliveryFacts(
+                null,
+                LogisticsStatus.DELAYED,
+                null,
+                null);
+
+        assertThat(DiagnosisRules.isEvidenceInsufficient(facts)).isFalse();
+    }
+
+    @Test
     void should_return_block_when_evidence_gap() {
         assertThat(DiagnosisRules.control(true, false, RootCause.SUPPLIER_OUT_OF_STOCK))
                 .isEqualTo(ControlSuggestion.BLOCK);

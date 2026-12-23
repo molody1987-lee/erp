@@ -195,6 +195,12 @@ public class DeliveryDiagnosisGraph {
                 warehouse == null ? null : warehouse.inboundStatus(),
                 supplier == null ? null : supplier.status());
 
+        // 齐备性校验：字段缺失且因此判不出根因时，视为证据缺口，禁止进入推断环节。
+        // 否则 planner 漏选工具会表现为「无法定位」，把「缺数据」伪装成「没问题」。
+        if (DiagnosisRules.isEvidenceInsufficient(facts)) {
+            evidenceGap = true;
+        }
+
         List<NodeMetric> metrics = appendMetric(state.metrics(), NODE_COLLECT, startedAt,
                 evidence.stream().mapToLong(item -> estimateTokens(item.summary())).sum(),
                 plan.tools().size());
@@ -216,7 +222,16 @@ public class DeliveryDiagnosisGraph {
         RootCause rootCause = contradiction
                 ? RootCause.DATA_CONTRADICTION
                 : DiagnosisRules.judge(facts);
-        List<String> reliedOn = reliedOn(rootCause);
+        // 不变量：reliedOn 只能指向真实成功返回的证据，不得声明未调用的工具。
+        // 当前齐备性校验会把「缺证据且判不出」的场景拦在 judge 之前，因此这里通常不会裁掉任何元素；
+        // 保留它是为了把该契约显式化，避免后续放宽校验或新增判定路径时出现「引用不存在的数据」。
+        List<String> called = state.evidence().stream()
+                .filter(EvidenceItem::success)
+                .map(EvidenceItem::tool)
+                .toList();
+        List<String> reliedOn = reliedOn(rootCause).stream()
+                .filter(called::contains)
+                .toList();
 
         List<NodeMetric> metrics = appendMetric(state.metrics(), NODE_JUDGE, startedAt,
                 estimateTokens(rootCause.name() + reliedOn), 0);
@@ -286,6 +301,7 @@ public class DeliveryDiagnosisGraph {
             case LOGISTICS_DELAYED -> List.of("queryLogistics");
             case WAREHOUSE_PENDING_INBOUND -> List.of("queryLogistics", "queryWarehouseOperation");
             case WAREHOUSE_INBOUND_REJECTED -> List.of("queryWarehouseOperation");
+            case NO_ANOMALY -> List.of("queryLogistics", "queryWarehouseOperation", "querySupplier");
             case DATA_CONTRADICTION -> List.of("queryLogistics", "queryWarehouseOperation");
             case EVIDENCE_GAP -> List.of();
             case UNDETERMINED -> List.of(
@@ -300,6 +316,7 @@ public class DeliveryDiagnosisGraph {
             case LOGISTICS_DELAYED -> "货物在运输途中发生延迟";
             case WAREHOUSE_PENDING_INBOUND -> "货物已到仓，但仓库尚未完成入库";
             case WAREHOUSE_INBOUND_REJECTED -> "仓库入库被拒";
+            case NO_ANOMALY -> "货物已到仓并完成入库，未发现异常";
             case DATA_CONTRADICTION -> "数据矛盾：物流显示已到仓，但仓库显示未入库";
             case EVIDENCE_GAP -> "证据不足：" + failedTool(evidence) + "调用失败，无法可靠推断根因";
             case UNDETERMINED -> "现有证据未发现明确异常，无法定位根因";
@@ -313,6 +330,7 @@ public class DeliveryDiagnosisGraph {
             case LOGISTICS_DELAYED -> "建议联系物流承运商核实到货时间";
             case WAREHOUSE_PENDING_INBOUND -> "建议通知仓库加急入库";
             case WAREHOUSE_INBOUND_REJECTED -> "建议人工核查入库拒收原因";
+            case NO_ANOMALY -> "无需处置；如客户仍有疑问可核对签收单";
             case DATA_CONTRADICTION -> "建议人工核对物流签收单与仓库入库单";
             case EVIDENCE_GAP -> "建议稍后重试；重试仍失败则人工核实供应商状态";
             case UNDETERMINED -> "建议补充订单与物流信息后人工排查";
