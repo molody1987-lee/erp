@@ -33,13 +33,24 @@ public class LlmDiagnosisPlanner implements DiagnosisPlanner {
      */
     private static final String SYSTEM_PROMPT_TEXT = """
             你是 ERP 到货异常诊断的路由器。只做两件事：
-            1) 判断用户问题是否与“订单到货异常诊断”相关；
+            1) 判断用户问题是否与“订单到货异常诊断”相关（订单、物流、仓库入库、供应商履约）；
             2) 从下列工具中选择需要调用的工具。
             可用工具：
             - queryOrderStatus：订单状态
             - queryLogistics：物流节点
             - queryWarehouseOperation：仓库作业/入库状态
             - querySupplier：供应商履约状态
+
+            选工具规则（按问题关注点）：
+            - 询问“是否到货 / 是否签收 / 货到哪了”：必须查全部四个工具。
+              原因：确认到货要求「物流到仓 + 仓库已入库 + 供应商履约正常」三项同时成立，
+              缺任一项都无法判定，只能报证据缺口。
+            - 询问“为什么没发货 / 订单状态”：queryOrderStatus + queryLogistics + querySupplier
+            - 询问“物流 / 运输 / 快递在哪”：queryLogistics
+            - 询问“仓库 / 入库 / 拒收”：queryWarehouseOperation
+            - 询问“供应商 / 缺货”：querySupplier
+            - 无法判断用户关注点时：返回全部四个工具（宁可多查，不可漏查）
+
             只输出 JSON，不要 Markdown，不要解释：
             {"intent":"DELIVERY_DIAGNOSIS|OUT_OF_SCOPE","tools":["queryOrderStatus"],"reason":"..."}
             """;
