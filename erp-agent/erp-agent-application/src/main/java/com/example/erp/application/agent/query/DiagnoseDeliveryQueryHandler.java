@@ -1,5 +1,6 @@
 package com.example.erp.application.agent.query;
 
+import com.example.erp.application.agent.port.AgentRuntimeInfoPort;
 import com.example.erp.application.agent.port.DeliveryDiagnosisPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component;
 public class DiagnoseDeliveryQueryHandler {
 
     private final DeliveryDiagnosisPort diagnosisPort;
+    private final AgentRuntimeInfoPort runtimeInfoPort;
 
     public DiagnoseDeliveryResult handle(DiagnoseDeliveryQuery query) {
         DeliveryDiagnosisPort.DiagnosisOutput output =
@@ -27,6 +29,7 @@ public class DiagnoseDeliveryQueryHandler {
                 output.requiresConfirmation(),
                 output.evidence(),
                 output.reliedOn(),
-                output.nodeMetrics());
+                output.nodeMetrics(),
+                runtimeInfoPort.current());
     }
 }

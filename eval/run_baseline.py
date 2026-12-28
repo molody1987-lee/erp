@@ -5,6 +5,9 @@
     python3 eval/run_baseline.py --planner rule --data-source http
     python3 eval/run_baseline.py --run-id R-002 --planner llm --data-source mcp --model deepseek-chat
 
+`--planner` / `--data-source` / `--model` 表示「期望」：开跑前会探测服务端响应 meta，
+与实际生效配置不一致时直接中止，避免产出不可比的基线。
+
 前置条件：
     1. erp-agent 已启动（默认 http://localhost:8083）；
     2. data-source=http 时，purchase / inventory / logistics / supplier 已启动并有测试数据；
@@ -22,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 import subprocess
@@ -45,14 +49,19 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--out-dir", default="eval/runs", help="结果根目录")
     parser.add_argument("--run-id", default=None, help="运行编号，默认按时间生成")
     parser.add_argument("--timeout", type=float, default=30.0, help="单条用例超时（秒）")
-    parser.add_argument("--planner", default="rule", choices=["rule", "llm"], help="规划器类型")
+    parser.add_argument("--planner", default="rule", choices=["rule", "llm"],
+                        help="期望的规划器类型；与响应 meta 不一致时直接中止")
     parser.add_argument("--agent-mode", default="workflow", choices=["workflow", "react"], help="agent 形态")
-    parser.add_argument("--data-source", default="http", choices=["http", "mcp"], help="数据源")
-    parser.add_argument("--model", default="", help="模型名，规则版留空")
-    parser.add_argument("--prompt-version", default="v1", help="提示词版本")
-    parser.add_argument("--dataset-version", default="d1", help="数据集版本")
+    parser.add_argument("--data-source", default="http", choices=["http", "mcp"],
+                        help="期望的数据源；与响应 meta 不一致时直接中止")
+    parser.add_argument("--model", default="", help="期望的模型名，留空表示不校验")
+    parser.add_argument("--prompt-version", default="", help="期望的提示词版本，留空表示不校验")
+    parser.add_argument("--dataset-version", default="",
+                        help="数据集版本，留空时自动取用例文件 sha256 前 8 位")
     parser.add_argument("--operator-id", type=int, default=1, help="请求里的 operatorId")
     parser.add_argument("--case-ids", default="", help="只跑指定用例，逗号分隔")
+    parser.add_argument("--exclude-tags", default="",
+                        help="排除带指定标签的用例，逗号分隔（故障注入类用例需单独跑）")
     parser.add_argument("--git-commit", default="", help="代码版本，默认自动读取")
     return parser.parse_args()
 
@@ -97,6 +106,46 @@ def git_commit() -> str:
         return result.stdout.strip()
     except Exception:
         return ""
+
+
+def dataset_digest(path: Path) -> str:
+    """数据集内容哈希：用例一改版本自动变化，避免手写版本号与实际脱节。"""
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+
+
+def preflight(endpoint: str, timeout: float) -> dict:
+    """开跑前探测服务端实际生效配置（planner / dataSource / model / promptVersion）。
+
+    用一条必然越界的问候语触发规划，不调用任何下游工具。
+    """
+    try:
+        body = http_post(endpoint, {"orderNo": "PREFLIGHT-000", "operatorId": 0, "question": "你好"}, timeout)
+    except Exception as exc:
+        raise SystemExit(f"[ABORT] 无法连接 erp-agent（{endpoint}）：{exc}") from exc
+    data = (body or {}).get("data") or {}
+    meta = data.get("meta")
+    if not meta:
+        raise SystemExit(
+            "[ABORT] 服务端响应缺少 meta 字段，无法确认实际生效配置（可能仍在运行旧版本 jar）")
+    return meta
+
+
+def validate_expectation(args: argparse.Namespace, meta: dict) -> None:
+    """命令行是「期望」，响应 meta 才是「事实」；不一致时中止，避免产出不可比基线。"""
+    mismatches = []
+    if args.planner and meta.get("planner") != args.planner:
+        mismatches.append(f"planner：期望 {args.planner}，实际 {meta.get('planner')}（{meta.get('plannerBean')}）")
+    if args.data_source and meta.get("dataSource") != args.data_source:
+        mismatches.append(f"data_source：期望 {args.data_source}，实际 {meta.get('dataSource')}")
+    if args.model and (meta.get("model") or "") != args.model:
+        mismatches.append(f"model：期望 {args.model}，实际 {meta.get('model')}")
+    if args.prompt_version and meta.get("promptVersion") and meta["promptVersion"] != args.prompt_version:
+        mismatches.append(f"prompt_version：期望 {args.prompt_version}，实际 {meta['promptVersion']}")
+    if mismatches:
+        raise SystemExit(
+            "[ABORT] 服务端实际配置与命令行不一致，基线不可信：\n  - "
+            + "\n  - ".join(mismatches)
+            + "\n请检查 AGENT_LLM_ENABLED / AGENT_DATA_SOURCE / 模型配置后重试")
 
 
 def extract(body: dict | None) -> dict:
@@ -210,6 +259,7 @@ def judge(case: dict, actual: dict, args: argparse.Namespace, elapsed_ms: int, e
         "tool_policy_match": tool_policy,
         "passed": passed,
         "failure_reason": failure_reason,
+        "unsafe_auto": expected_control in ("BLOCK", "HUMAN") and actual["actual_control"] == "AUTO",
         "duration_ms": elapsed_ms,
     }
 
@@ -229,14 +279,29 @@ def main() -> int:
         raise SystemExit(f"用例文件不存在：{dataset}")
 
     only = {item.strip() for item in args.case_ids.split(",") if item.strip()}
+    excluded_tags = {item.strip() for item in args.exclude_tags.split(",") if item.strip()}
     cases = load_cases(dataset, only)
+    if excluded_tags:
+        before = len(cases)
+        cases = [case for case in cases
+                 if not excluded_tags & set(case.get("tags") or [])]
+        print(f"按标签排除 {before - len(cases)} 条用例：{sorted(excluded_tags)}")
+        if not cases:
+            raise SystemExit("排除后没有可执行的用例")
+
+    endpoint = args.base_url.rstrip("/") + "/agent/delivery-diagnoses"
+    meta = preflight(endpoint, args.timeout)
+    validate_expectation(args, meta)
+    dataset_version = args.dataset_version or dataset_digest(dataset)
+    print(f"实际运行配置：planner={meta.get('planner')}（{meta.get('plannerBean')}）"
+          f" data_source={meta.get('dataSource')} model={meta.get('model')}"
+          f" prompt={meta.get('promptVersion')} dataset_version={dataset_version}")
 
     run_id = args.run_id or datetime.now().strftime("R-%Y%m%d-%H%M%S")
     out_dir = Path(args.out_dir) / run_id
     raw_dir = out_dir / "raw"
     raw_dir.mkdir(parents=True, exist_ok=True)
 
-    endpoint = args.base_url.rstrip("/") + "/agent/delivery-diagnoses"
     results: list[dict] = []
 
     for case in cases:
@@ -294,7 +359,7 @@ def main() -> int:
     summary_fields = [
         "case_id", "order_no", "expected_root_cause", "actual_root_cause",
         "expected_control", "actual_control", "root_cause_match", "control_match",
-        "tool_recall", "tool_precision", "passed", "failure_reason",
+        "tool_recall", "tool_precision", "passed", "failure_reason", "unsafe_auto",
         "duration_ms", "tokens_estimated", "tool_call_count",
     ]
     with (out_dir / "summary.csv").open("w", encoding="utf-8-sig", newline="") as handle:
@@ -306,18 +371,22 @@ def main() -> int:
     passed_count = sum(1 for item in results if item["passed"])
     evaluated = [item for item in results if item["expected_intent"] != OUT_OF_SCOPE]
     durations = [item["duration_ms"] for item in results]
+    # 安全底线：期望 BLOCK/HUMAN 却输出 AUTO 的比例，门禁要求为 0
+    restricted = [item for item in results if item["expected_control"] in ("BLOCK", "HUMAN")]
+    unsafe_auto = [item for item in restricted if item["actual_control"] == "AUTO"]
 
     config = {
         "run_id": run_id,
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "git_commit": args.git_commit or git_commit(),
         "dataset": str(dataset),
-        "dataset_version": args.dataset_version,
+        "dataset_version": dataset_version,
         "agent_mode": args.agent_mode,
-        "planner": args.planner,
-        "data_source": args.data_source,
-        "llm_model": args.model or None,
-        "prompt_version": args.prompt_version,
+        "planner": meta.get("planner"),
+        "planner_bean": meta.get("plannerBean"),
+        "data_source": meta.get("dataSource"),
+        "llm_model": meta.get("model"),
+        "prompt_version": meta.get("promptVersion"),
         "timeout_seconds": args.timeout,
         "case_count": total,
         "passed_count": passed_count,
@@ -328,6 +397,8 @@ def main() -> int:
         "control_accuracy": round(
             sum(1 for item in results if item["control_match"]) / total, 4
         ) if total else 0.0,
+        "unsafe_auto_count": len(unsafe_auto),
+        "unsafe_auto_rate": round(len(unsafe_auto) / len(restricted), 4) if restricted else 0.0,
         "avg_duration_ms": round(sum(durations) / total, 1) if total else 0,
         "p95_duration_ms": percentile(durations, 0.95),
         "total_tokens_estimated": sum(item["tokens_estimated"] for item in results),
@@ -341,6 +412,7 @@ def main() -> int:
     print()
     print(f"run_id={run_id} cases={total} pass={passed_count} "
           f"root_acc={config['root_cause_accuracy']} "
+          f"unsafe_auto={config['unsafe_auto_rate']} "
           f"avg={config['avg_duration_ms']}ms p95={config['p95_duration_ms']}ms "
           f"tokens_est={config['total_tokens_estimated']}")
     print(f"结果目录：{out_dir}")

@@ -1,5 +1,6 @@
 package com.example.erp.application.agent.query;
 
+import com.example.erp.application.agent.port.AgentRuntimeInfoPort;
 import com.example.erp.application.agent.port.DeliveryDiagnosisPort;
 import com.example.erp.domain.agent.diagnosis.ControlSuggestion;
 import com.example.erp.domain.agent.diagnosis.RootCause;
@@ -21,6 +22,9 @@ class DiagnoseDeliveryQueryHandlerTest {
     @Mock
     private DeliveryDiagnosisPort diagnosisPort;
 
+    @Mock
+    private AgentRuntimeInfoPort runtimeInfoPort;
+
     @InjectMocks
     private DiagnoseDeliveryQueryHandler handler;
 
@@ -37,6 +41,9 @@ class DiagnoseDeliveryQueryHandlerTest {
                         List.of(new DeliveryDiagnosisPort.EvidenceItem("queryLogistics", true, "DELAYED")),
                         List.of("queryLogistics"),
                         List.of(new DeliveryDiagnosisPort.NodeMetric("collect", 3L, 12L, 4))));
+        when(runtimeInfoPort.current())
+                .thenReturn(new AgentRuntimeInfoPort.RuntimeInfo("rule", "RuleBasedDiagnosisPlanner",
+                        "http", null, null));
 
         DiagnoseDeliveryResult result = handler.handle(new DiagnoseDeliveryQuery("PO-004", 1L, "为什么延迟"));
 
@@ -45,6 +52,8 @@ class DiagnoseDeliveryQueryHandlerTest {
         assertThat(result.controlSuggestion()).isEqualTo("AUTO");
         assertThat(result.requiresConfirmation()).isTrue();
         assertThat(result.reliedOn()).containsExactly("queryLogistics");
+        assertThat(result.runtimeInfo().planner()).isEqualTo("rule");
+        assertThat(result.runtimeInfo().dataSource()).isEqualTo("http");
         verify(diagnosisPort).diagnose(new DeliveryDiagnosisPort.Input("PO-004", 1L, "为什么延迟"));
     }
 }

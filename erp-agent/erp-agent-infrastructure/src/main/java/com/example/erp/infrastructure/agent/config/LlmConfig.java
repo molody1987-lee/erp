@@ -28,22 +28,27 @@ public class LlmConfig {
             @Value("${erp.agent.llm.api-key}") String apiKey,
             @Value("${erp.agent.llm.base-url:https://api.openai.com/v1}") String baseUrl,
             @Value("${erp.agent.llm.model-name:gpt-4o-mini}") String modelName,
-            @Value("${erp.agent.llm.timeout:10s}") Duration timeout) {
+            @Value("${erp.agent.llm.timeout:10s}") Duration timeout,
+            @Value("${erp.agent.llm.max-retries:1}") int maxRetries,
+            @Value("${erp.agent.llm.max-tokens:256}") int maxTokens) {
         return OpenAiChatModel.builder()
                 .apiKey(apiKey)
                 .baseUrl(baseUrl)
                 .modelName(modelName)
                 .temperature(0.0)
                 .timeout(timeout)
+                .maxRetries(maxRetries)
+                .maxTokens(maxTokens)
                 .build();
     }
 
     @Bean
     public DiagnosisPlanner diagnosisPlanner(ObjectProvider<ChatModel> chatModelProvider,
-                                             ObjectMapper objectMapper) {
+                                             ObjectMapper objectMapper,
+                                             @Value("${erp.agent.llm.token-budget:2000}") long tokenBudget) {
         ChatModel chatModel = chatModelProvider.getIfAvailable();
         return chatModel == null
                 ? new RuleBasedDiagnosisPlanner()
-                : new LlmDiagnosisPlanner(chatModel, objectMapper);
+                : new LlmDiagnosisPlanner(chatModel, objectMapper, tokenBudget);
     }
 }

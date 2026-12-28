@@ -21,6 +21,76 @@ class DiagnosisRulesTest {
     }
 
     @Test
+    void should_not_detect_contradiction_when_warehouse_unknown() {
+        DeliveryFacts facts = new DeliveryFacts(
+                OrderStatus.SHIPPED,
+                LogisticsStatus.ARRIVED_AT_WAREHOUSE,
+                null,
+                SupplierStatus.NORMAL);
+
+        // 未查询不等于「未入库」，不得据此判定矛盾
+        assertThat(DiagnosisRules.hasContradiction(facts)).isFalse();
+    }
+
+    @Test
+    void should_detect_contradiction_when_order_shipped_but_logistics_not_shipped() {
+        DeliveryFacts facts = new DeliveryFacts(
+                OrderStatus.SHIPPED,
+                LogisticsStatus.NOT_SHIPPED,
+                WarehouseStatus.NOT_INBOUND,
+                SupplierStatus.NORMAL);
+
+        assertThat(DiagnosisRules.hasContradiction(facts)).isTrue();
+    }
+
+    @Test
+    void should_detect_contradiction_when_order_delivered_but_logistics_in_transit() {
+        DeliveryFacts facts = new DeliveryFacts(
+                OrderStatus.DELIVERED,
+                LogisticsStatus.IN_TRANSIT,
+                WarehouseStatus.NOT_INBOUND,
+                SupplierStatus.NORMAL);
+
+        assertThat(DiagnosisRules.hasContradiction(facts)).isTrue();
+    }
+
+    @Test
+    void should_detect_contradiction_when_warehouse_inbound_but_supplier_not_shipped() {
+        DeliveryFacts facts = new DeliveryFacts(
+                OrderStatus.CONFIRMED,
+                LogisticsStatus.ARRIVED_AT_WAREHOUSE,
+                WarehouseStatus.INBOUND,
+                SupplierStatus.NOT_SHIPPED);
+
+        assertThat(DiagnosisRules.hasContradiction(facts)).isTrue();
+    }
+
+    @Test
+    void should_not_detect_contradiction_when_in_transit_without_warehouse_inbound() {
+        DeliveryFacts facts = new DeliveryFacts(
+                OrderStatus.SHIPPED,
+                LogisticsStatus.IN_TRANSIT,
+                WarehouseStatus.NOT_INBOUND,
+                SupplierStatus.NORMAL);
+
+        // 已发货且在途、未入库属于正常流转，不是矛盾
+        assertThat(DiagnosisRules.hasContradiction(facts)).isFalse();
+    }
+
+    @Test
+    void should_mark_evidence_insufficient_when_logistics_arrived_but_warehouse_unknown() {
+        DeliveryFacts facts = new DeliveryFacts(
+                OrderStatus.SHIPPED,
+                LogisticsStatus.ARRIVED_AT_WAREHOUSE,
+                null,
+                SupplierStatus.OUT_OF_STOCK);
+
+        // 已到仓却不知道是否入库，即使供应商状态能单独定根因，也不能当作到货结论成立
+        assertThat(DiagnosisRules.hasRequiredEvidenceGap(facts)).isTrue();
+        assertThat(DiagnosisRules.isEvidenceInsufficient(facts)).isTrue();
+    }
+
+    @Test
     void should_judge_supplier_out_of_stock_when_supplier_has_no_stock() {
         DeliveryFacts facts = new DeliveryFacts(
                 OrderStatus.CONFIRMED,

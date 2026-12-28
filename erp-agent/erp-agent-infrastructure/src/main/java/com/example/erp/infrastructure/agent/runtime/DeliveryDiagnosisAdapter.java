@@ -1,5 +1,6 @@
 package com.example.erp.infrastructure.agent.runtime;
 
+import com.example.erp.application.agent.port.AgentRuntimeInfoPort;
 import com.example.erp.application.agent.port.DeliveryDiagnosisPort;
 import com.example.erp.infrastructure.agent.graph.DeliveryDiagnosisGraph;
 import com.example.erp.infrastructure.agent.graph.DiagnosisState;
@@ -8,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +23,7 @@ import java.util.Map;
  *   <li>{@code agent.tool}：每次工具调用的结果</li>
  *   <li>{@code agent.result}：最终根因与控制建议</li>
  * </ul>
+ * 同时按 traceId 追加一行审计记录，供事后回放与统计。
  */
 @Slf4j
 @Component
@@ -28,6 +31,8 @@ import java.util.Map;
 public class DeliveryDiagnosisAdapter implements DeliveryDiagnosisPort {
 
     private final DeliveryDiagnosisGraph graph;
+    private final AgentRuntimeInfoPort runtimeInfoPort;
+    private final DiagnosisAuditRecorder auditRecorder;
 
     @Override
     public DiagnosisOutput diagnose(Input input) {
@@ -46,7 +51,7 @@ public class DeliveryDiagnosisAdapter implements DeliveryDiagnosisPort {
         log.info("agent.result orderNo={} rootCause={} control={} reliedOn={} requiresConfirmation={}",
                 input.orderNo(), state.rootCause(), state.control(), state.reliedOn(), true);
 
-        return new DiagnosisOutput(
+        DiagnosisOutput output = new DiagnosisOutput(
                 input.orderNo(),
                 state.rootCause(),
                 state.conclusion(),
@@ -56,6 +61,33 @@ public class DeliveryDiagnosisAdapter implements DeliveryDiagnosisPort {
                 state.evidence(),
                 state.reliedOn(),
                 state.metrics());
+
+        auditRecorder.record(toAuditRecord(traceId, input, output));
+        return output;
+    }
+
+    private DiagnosisAuditRecord toAuditRecord(String traceId, Input input, DiagnosisOutput output) {
+        AgentRuntimeInfoPort.RuntimeInfo runtimeInfo = runtimeInfoPort.current();
+        return new DiagnosisAuditRecord(
+                Instant.now().toString(),
+                traceId == null ? "" : traceId,
+                input.orderNo(),
+                input.question() == null ? "" : input.question(),
+                runtimeInfo.planner(),
+                runtimeInfo.plannerBean(),
+                runtimeInfo.dataSource(),
+                runtimeInfo.model(),
+                runtimeInfo.promptVersion(),
+                output.rootCause().name(),
+                output.controlSuggestion().name(),
+                output.conclusion(),
+                output.suggestedAction(),
+                output.requiresConfirmation(),
+                output.evidence(),
+                output.reliedOn(),
+                output.nodeMetrics(),
+                output.nodeMetrics().stream().mapToLong(NodeMetric::durationMs).sum(),
+                output.nodeMetrics().stream().mapToLong(NodeMetric::tokensEstimated).sum());
     }
 
     private static void logMetrics(String orderNo, List<NodeMetric> metrics) {

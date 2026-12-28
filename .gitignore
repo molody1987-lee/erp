@@ -19,7 +19,11 @@ application-local.yml
 
 # 评估产物（保留 eval/datasets 与运行脚本）
 eval/runs/
+eval/patrol/
 __pycache__/
+
+# 运行期审计日志（按 traceId 落盘，不入库）
+logs/
 
 # 前端工程
 erp-web/node_modules/

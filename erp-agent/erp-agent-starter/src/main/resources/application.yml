@@ -34,6 +34,14 @@ erp:
       base-url: ${OPENAI_BASE_URL:https://api.deepseek.com/v1}
       model-name: ${OPENAI_MODEL:deepseek-chat}
       timeout: ${AGENT_LLM_TIMEOUT:10s}
+      # 失败重试次数与单次输出上限；单次调用超过 token-budget 时降级为规则版
+      max-retries: ${AGENT_LLM_MAX_RETRIES:1}
+      max-tokens: ${AGENT_LLM_MAX_TOKENS:256}
+      token-budget: ${AGENT_LLM_TOKEN_BUDGET:2000}
+    audit:
+      # 每次诊断按 traceId 追加一行 JSON 审计记录，用于回放与统计；写失败不影响诊断
+      enabled: ${AGENT_AUDIT_ENABLED:true}
+      file: ${AGENT_AUDIT_FILE:logs/agent-diagnosis.jsonl}
   mcp-gateway:
     url: ${MCP_GATEWAY_URL:http://localhost:8086/gateway/mcp}
   purchase:

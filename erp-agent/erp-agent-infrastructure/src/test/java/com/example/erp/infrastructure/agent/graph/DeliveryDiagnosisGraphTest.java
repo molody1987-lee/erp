@@ -7,6 +7,7 @@ import com.example.erp.domain.agent.diagnosis.RootCause;
 import com.example.erp.infrastructure.agent.planner.RuleBasedDiagnosisPlanner;
 import com.example.erp.infrastructure.agent.tool.DeliveryQueryTools;
 import com.example.erp.infrastructure.agent.tool.FakeDeliveryDataSource;
+import com.example.erp.infrastructure.agent.tool.LogisticsView;
 import dev.langchain4j.agent.tool.ToolSpecifications;
 import org.junit.jupiter.api.Test;
 
@@ -111,6 +112,30 @@ class DeliveryDiagnosisGraphTest {
         assertThat(ToolSpecifications.toolSpecificationsFrom(tools))
                 .as("@Tool 工具应能被 LangChain4j 识别")
                 .hasSize(4);
+    }
+
+    @Test
+    void should_mark_evidence_gap_when_downstream_status_is_unknown() {
+        DeliveryQueryTools unknownStatusTools = new DeliveryQueryTools(new FakeDeliveryDataSource() {
+            @Override
+            public LogisticsView logistics(String orderNo) {
+                throw new IllegalStateException("下游返回未知状态：logistics=UNKNOWN_STATE");
+            }
+        });
+        DeliveryDiagnosisGraph unknownStatusGraph =
+                new DeliveryDiagnosisGraph(unknownStatusTools, new RuleBasedDiagnosisPlanner());
+
+        DiagnosisState state = unknownStatusGraph.invoke(Map.of(
+                "orderNo", "PO-004",
+                "operatorId", 1L,
+                "question", "查一下 PO-004 为什么还没到货",
+                "evidence", new ArrayList<EvidenceItem>(),
+                "metrics", new ArrayList<NodeMetric>()));
+
+        assertThat(state.rootCause()).isEqualTo(RootCause.EVIDENCE_GAP);
+        assertThat(state.control()).isEqualTo(ControlSuggestion.BLOCK);
+        assertThat(state.evidence())
+                .anyMatch(item -> item.tool().equals("queryLogistics") && !item.success());
     }
 
     private DiagnosisState diagnose(String orderNo) {

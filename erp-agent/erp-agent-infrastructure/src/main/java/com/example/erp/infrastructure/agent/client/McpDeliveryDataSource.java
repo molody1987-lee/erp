@@ -51,7 +51,7 @@ public class McpDeliveryDataSource implements DeliveryDataSource {
         return new LogisticsView(
                 node.path("orderNo").asText(orderNo),
                 node.path("trackingNo").asText(null),
-                LogisticsStatus.valueOf(node.path("status").asText()),
+                DownstreamStatus.parse(LogisticsStatus.class, node.path("status").asText(null), "logistics"),
                 node.path("lastNode").asText(null),
                 node.path("updatedAt").asText(null));
     }
@@ -62,7 +62,7 @@ public class McpDeliveryDataSource implements DeliveryDataSource {
         return new WarehouseView(
                 node.path("orderNo").asText(orderNo),
                 node.path("warehouseId").asLong(0L),
-                WarehouseStatus.valueOf(node.path("status").asText()),
+                DownstreamStatus.parse(WarehouseStatus.class, node.path("status").asText(null), "warehouse"),
                 0);
     }
 
@@ -71,7 +71,7 @@ public class McpDeliveryDataSource implements DeliveryDataSource {
         JsonNode node = call("querySupplier", orderNo);
         return new SupplierView(
                 node.path("supplierCode").asText(null),
-                SupplierStatus.valueOf(node.path("status").asText()),
+                DownstreamStatus.parse(SupplierStatus.class, node.path("status").asText(null), "supplier"),
                 node.path("lastResponseAt").asText(null));
     }
 

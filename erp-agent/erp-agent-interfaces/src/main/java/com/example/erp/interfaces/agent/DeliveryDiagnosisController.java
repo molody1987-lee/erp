@@ -53,6 +53,12 @@ public class DeliveryDiagnosisController {
                 result.requiresConfirmation(),
                 evidence,
                 result.reliedOn(),
-                metrics);
+                metrics,
+                new DiagnoseDeliveryResponse.RuntimeMeta(
+                        result.runtimeInfo().planner(),
+                        result.runtimeInfo().plannerBean(),
+                        result.runtimeInfo().dataSource(),
+                        result.runtimeInfo().model(),
+                        result.runtimeInfo().promptVersion()));
     }
 }
