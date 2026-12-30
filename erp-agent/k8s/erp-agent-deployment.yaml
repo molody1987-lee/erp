@@ -45,6 +45,14 @@ spec:
                   name: erp-agent-llm
                   key: api-key
                   optional: true
+            # 审计日志落到共享卷，供同 Pod 的 audit-report 边车聚合告警
+            - name: AGENT_AUDIT_ENABLED
+              value: "true"
+            - name: AGENT_AUDIT_FILE
+              value: "/app/logs/agent-diagnosis.jsonl"
+          volumeMounts:
+            - name: audit-logs
+              mountPath: /app/logs
           readinessProbe:
             httpGet:
               path: /agent/actuator/health/readiness
@@ -66,6 +74,48 @@ spec:
             limits:
               memory: "1Gi"
               cpu: "500m"
+        # 聚合指标告警：与主容器共享 /app/logs，每 30 分钟跑一次 report.py，
+        # 审计文件在 Pod 本地，独立 CronJob 读不到，因此用边车而不是第二个 CronJob
+        - name: audit-report
+          image: python:3.12-slim
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                if [ -f /app/logs/agent-diagnosis.jsonl ]; then
+                  python3 /scripts/report.py --file /app/logs/agent-diagnosis.jsonl --since-hours 1 || true
+                fi
+                sleep 1800
+              done
+          env:
+            - name: ERP_PATROL_WEBHOOK
+              valueFrom:
+                secretKeyRef:
+                  name: erp-agent-patrol
+                  key: webhook
+                  optional: true
+            - name: ERP_PATROL_WEBHOOK_FORMAT
+              value: feishu
+          volumeMounts:
+            - name: audit-logs
+              mountPath: /app/logs
+              readOnly: true
+            - name: patrol-scripts
+              mountPath: /scripts
+              readOnly: true
+          resources:
+            requests:
+              memory: "32Mi"
+              cpu: "10m"
+            limits:
+              memory: "128Mi"
+              cpu: "100m"
+      volumes:
+        - name: audit-logs
+          emptyDir: {}
+        - name: patrol-scripts
+          configMap:
+            name: erp-agent-patrol-scripts
 ---
 apiVersion: v1
 kind: Service

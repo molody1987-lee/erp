@@ -1,0 +1,56 @@
+# 线上黄金样本巡检：每 10 分钟调一次线上 erp-agent，失败推送飞书告警。
+# 脚本与用例来自 ConfigMap erp-agent-patrol-scripts（由 CI 从 eval/ 同步），
+# 告警 webhook 来自 Secret erp-agent-patrol（一次性创建，不入库），见 docs/ops/agent-patrol.md。
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: erp-agent-patrol
+  labels:
+    app: erp-agent-patrol
+    app.kubernetes.io/part-of: erp
+    app.kubernetes.io/component: patrol
+  annotations:
+    owner: "agent-team"
+    description: "每10分钟巡检线上 erp-agent 黄金样本，失败推送飞书群"
+    runbook: "docs/ops/agent-patrol.md"
+spec:
+  schedule: "*/10 * * * *"
+  timeZone: "Asia/Shanghai"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 120
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: patrol
+              image: python:3.12-slim
+              command: ["python3", "/scripts/patrol.py"]
+              args:
+                # 同 namespace 的 Service DNS；patrol.py 会自行拼接 /agent/delivery-diagnoses
+                - "--base-url=http://erp-agent"
+                - "--dataset=/scripts/diagnosis-cases.jsonl"
+                - "--report=/tmp/patrol-last.json"
+                - "--expect-data-source=mcp"
+              env:
+                - name: ERP_PATROL_WEBHOOK
+                  valueFrom:
+                    secretKeyRef:
+                      name: erp-agent-patrol
+                      key: webhook
+                      optional: true
+                - name: ERP_PATROL_WEBHOOK_FORMAT
+                  value: feishu
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: erp-agent-patrol-scripts

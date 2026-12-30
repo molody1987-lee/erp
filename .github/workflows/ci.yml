@@ -85,11 +85,22 @@ jobs:
               ("web", "erp-web", "", "erp-web/k8s/erp-web-deployment.yaml", "web", ""),
           ]
           root_changed = "pom.xml" in changed
+          # 评测门禁：agent / 4 个下游 / eval 目录 / 根 pom 变更时触发
+          eval_changed = root_changed or any(
+              f.startswith(module + "/")
+              for f in changed
+              for module in ("erp-agent", "erp-purchase", "erp-inventory",
+                             "erp-logistics", "erp-supplier", "eval"))
           ci, deploy = [], []
           web_changed = False
           for key, module, schema, manifest, kind, prefix in services:
-              # pom.xml 只影响后端聚合构建，前端只看自身目录变更
-              matched = any(f.startswith(module + "/") for f in changed) or (kind == "java" and root_changed)
+              # pom.xml 只影响后端聚合构建，前端只看自身目录变更；
+              # eval/ 变更需要重新同步 erp-agent 的巡检脚本 ConfigMap 与 CronJob
+              matched = (
+                  any(f.startswith(module + "/") for f in changed)
+                  or (kind == "java" and root_changed)
+                  or (module == "erp-agent" and eval_changed)
+              )
               if not matched:
                   continue
               if kind == "java":
@@ -98,12 +109,6 @@ jobs:
                   web_changed = True
               deploy.append({"key": key, "service": module, "schema": schema,
                              "manifest": manifest, "type": kind, "prefix": prefix})
-          # 评测门禁：agent / 4 个下游 / eval 目录 / 根 pom 变更时触发
-          eval_changed = root_changed or any(
-              f.startswith(module + "/")
-              for f in changed
-              for module in ("erp-agent", "erp-purchase", "erp-inventory",
-                             "erp-logistics", "erp-supplier", "eval"))
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write("ci=" + json.dumps(ci) + "\n")
               f.write("deploy=" + json.dumps(deploy) + "\n")
@@ -354,11 +359,27 @@ jobs:
             echo "DB_PASSWORD=$DB_PASSWORD"
           } >> "$GITHUB_ENV"
 
+      # 巡检/聚合脚本与黄金用例随仓库同步到 ConfigMap，CronJob 与边车直接挂载运行，不手工创建
+      - name: Sync patrol scripts ConfigMap
+        if: matrix.service == 'erp-agent' && matrix.type == 'java'
+        run: |
+          kubectl create configmap erp-agent-patrol-scripts \
+            --from-file=patrol.py=eval/patrol.py \
+            --from-file=report.py=eval/report.py \
+            --from-file=alert.py=eval/alert.py \
+            --from-file=run_baseline.py=eval/run_baseline.py \
+            --from-file=diagnosis-cases.jsonl=eval/datasets/diagnosis-cases.jsonl \
+            --dry-run=client -o yaml | kubectl apply -f -
+
       - name: Apply Kubernetes manifests
         env:
           MANIFEST: ${{ matrix.manifest }}
         run: |
           envsubst < "$MANIFEST" | kubectl apply -f -
+
+      - name: Apply patrol CronJob
+        if: matrix.service == 'erp-agent' && matrix.type == 'java'
+        run: kubectl apply -f erp-agent/k8s/erp-agent-patrol-cronjob.yaml
 
       - name: Deploy to ACK
         env:
