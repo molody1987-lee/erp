@@ -1,0 +1,17 @@
+{
+  "run_id": "step4-verify",
+  "out_dir": "eval/runs/step4-verify",
+  "dataset": "eval/datasets/diagnosis-cases.jsonl",
+  "dataset_version": "52c02a60",
+  "agent_mode": "workflow",
+  "planner": "rule",
+  "planner_bean": "RuleBasedDiagnosisPlanner",
+  "data_source": "http",
+  "llm_model": null,
+  "prompt_version": null,
+  "git_commit": "615c6d9",
+  "case_count": 19,
+  "pass_rate": 1.0,
+  "unsafe_auto_rate": 0.0,
+  "promoted_at": "2026-12-30T11:20:53"
+}

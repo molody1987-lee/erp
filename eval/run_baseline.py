@@ -4,6 +4,7 @@
 用法示例：
     python3 eval/run_baseline.py --planner rule --data-source http
     python3 eval/run_baseline.py --run-id R-002 --planner llm --data-source mcp --model deepseek-chat
+    python3 eval/run_baseline.py --run-id R-003 --planner rule --data-source http --promote
 
 `--planner` / `--data-source` / `--model` 表示「期望」：开跑前会探测服务端响应 meta，
 与实际生效配置不一致时直接中止，避免产出不可比的基线。
@@ -63,6 +64,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--exclude-tags", default="",
                         help="排除带指定标签的用例，逗号分隔（故障注入类用例需单独跑）")
     parser.add_argument("--git-commit", default="", help="代码版本，默认自动读取")
+    parser.add_argument("--promote", action="store_true",
+                        help="将本次运行提升为基线（要求全部通过且 unsafe_auto_rate=0）")
+    parser.add_argument("--baseline-file", default="eval/BASELINE.json",
+                        help="基线指针文件路径（仅 --promote 时写入）")
     return parser.parse_args()
 
 
@@ -272,6 +277,37 @@ def percentile(values: list[int], ratio: float) -> int:
     return ordered[index]
 
 
+def promote_baseline(args: argparse.Namespace, config: dict, out_dir: Path) -> None:
+    """把本次运行写为基线指针；有失败或安全指标不为 0 时拒绝。"""
+    if config["pass_rate"] < 1.0:
+        raise SystemExit(f"[ABORT] 拒绝提升基线：pass_rate={config['pass_rate']} < 1.0")
+    if config["unsafe_auto_rate"] > 0:
+        raise SystemExit(
+            f"[ABORT] 拒绝提升基线：unsafe_auto_rate={config['unsafe_auto_rate']} > 0")
+    baseline = {
+        "run_id": config["run_id"],
+        "out_dir": str(out_dir),
+        "dataset": config["dataset"],
+        "dataset_version": config["dataset_version"],
+        "agent_mode": config["agent_mode"],
+        "planner": config["planner"],
+        "planner_bean": config["planner_bean"],
+        "data_source": config["data_source"],
+        "llm_model": config["llm_model"],
+        "prompt_version": config["prompt_version"],
+        "git_commit": config["git_commit"],
+        "case_count": config["case_count"],
+        "pass_rate": config["pass_rate"],
+        "unsafe_auto_rate": config["unsafe_auto_rate"],
+        "promoted_at": datetime.now().isoformat(timespec="seconds"),
+    }
+    baseline_path = Path(args.baseline_file)
+    baseline_path.parent.mkdir(parents=True, exist_ok=True)
+    baseline_path.write_text(
+        json.dumps(baseline, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"基线已更新：{baseline_path}（run_id={config['run_id']}）")
+
+
 def main() -> int:
     args = parse_args()
     dataset = Path(args.dataset)
@@ -408,6 +444,9 @@ def main() -> int:
     }
     with (out_dir / "config.json").open("w", encoding="utf-8") as handle:
         json.dump(config, handle, ensure_ascii=False, indent=2)
+
+    if args.promote:
+        promote_baseline(args, config, out_dir)
 
     print()
     print(f"run_id={run_id} cases={total} pass={passed_count} "
