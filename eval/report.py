@@ -18,10 +18,14 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import alert as alert_channel
 
 EVIDENCE_GAP = "EVIDENCE_GAP"
 PLANNER_TOOL = "planner"
@@ -33,6 +37,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--since-hours", type=float, default=0,
                         help="只统计最近 N 小时，0 表示全部")
     parser.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    parser.add_argument("--webhook", default=os.environ.get(alert_channel.WEBHOOK_ENV, ""),
+                        help="告警 webhook 地址，缺省读环境变量 ERP_PATROL_WEBHOOK")
+    parser.add_argument("--webhook-format", default=os.environ.get(
+                            alert_channel.WEBHOOK_FORMAT_ENV, alert_channel.DEFAULT_FORMAT),
+                        choices=["feishu", "generic"], help="告警消息格式")
     return parser.parse_args()
 
 
@@ -186,6 +195,11 @@ def main() -> int:
             ensure_ascii=False, indent=2))
     else:
         print_text(summary, alerts)
+
+    if alerts and args.webhook:
+        lines = [f"[{level}] {message}" for level, message in alerts]
+        alert_channel.send(args.webhook,
+                           "erp-agent 审计告警：\n" + "\n".join(lines), args.webhook_format)
     return 1 if alerts else 0
 
 

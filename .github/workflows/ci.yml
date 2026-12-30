@@ -36,6 +36,7 @@ jobs:
       ci: ${{ steps.matrix.outputs.ci }}
       deploy: ${{ steps.matrix.outputs.deploy }}
       web: ${{ steps.matrix.outputs.web }}
+      eval: ${{ steps.matrix.outputs.eval }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -97,11 +98,19 @@ jobs:
                   web_changed = True
               deploy.append({"key": key, "service": module, "schema": schema,
                              "manifest": manifest, "type": kind, "prefix": prefix})
+          # 评测门禁：agent / 4 个下游 / eval 目录 / 根 pom 变更时触发
+          eval_changed = root_changed or any(
+              f.startswith(module + "/")
+              for f in changed
+              for module in ("erp-agent", "erp-purchase", "erp-inventory",
+                             "erp-logistics", "erp-supplier", "eval"))
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write("ci=" + json.dumps(ci) + "\n")
               f.write("deploy=" + json.dumps(deploy) + "\n")
               f.write("web=" + ("true" if web_changed else "false") + "\n")
+              f.write("eval=" + ("true" if eval_changed else "false") + "\n")
           print("web:", web_changed)
+          print("eval:", eval_changed)
           print("ci:", ci)
           print("deploy:", deploy)
           PYEOF
@@ -138,8 +147,93 @@ jobs:
         working-directory: erp-web
         run: npm run build
 
+  # 评测门禁：起 MySQL + 4 个下游服务 + 规则版 agent，跑端到端基线并与 BASELINE.json 对比，
+  # 通过率下降或出现 unsafe_auto 时失败，阻断后续部署。
+  eval-gate:
+    needs: changes
+    if: needs.changes.outputs.eval == 'true'
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Create databases
+        run: |
+          for _ in $(seq 1 30); do
+            if docker run --rm --network host mysql:8.0 \
+                mysql -h127.0.0.1 -uroot -proot -e "SELECT 1" >/dev/null 2>&1; then
+              break
+            fi
+            sleep 3
+          done
+          docker run --rm --network host mysql:8.0 mysql -h127.0.0.1 -uroot -proot -e "
+            CREATE DATABASE IF NOT EXISTS erp_purchase CHARACTER SET utf8mb4;
+            CREATE DATABASE IF NOT EXISTS erp_inventory CHARACTER SET utf8mb4;
+            CREATE DATABASE IF NOT EXISTS erp_logistics CHARACTER SET utf8mb4;
+            CREATE DATABASE IF NOT EXISTS erp_supplier CHARACTER SET utf8mb4;"
+
+      - name: Build services
+        run: |
+          for svc in erp-purchase erp-inventory erp-logistics erp-supplier erp-agent; do
+            echo "::group::build $svc"
+            mvn -B -Pfast -f "$svc/pom.xml" package
+            echo "::endgroup::"
+          done
+
+      - name: Start evaluation environment
+        env:
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: bash eval/ci/start_env.sh
+
+      - name: Run baseline evaluation
+        run: |
+          RUN_ID="ci-${GITHUB_SHA::7}"
+          python3 eval/run_baseline.py --run-id "$RUN_ID" \
+            --planner rule --data-source http --exclude-tags fault
+          python3 eval/compare.py --target "$RUN_ID"
+
+      - name: Run fault-injection cases
+        run: |
+          RUN_ID="ci-fault-${GITHUB_SHA::7}"
+          python3 eval/run_baseline.py --run-id "$RUN_ID" \
+            --planner rule --data-source http \
+            --base-url http://127.0.0.1:8183 \
+            --case-ids C-201,C-202,C-204,C-205
+
+      - name: Upload eval artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-runs-${{ github.sha }}
+          path: eval/runs/ci-*
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Stop evaluation environment
+        if: always()
+        run: bash eval/ci/stop_env.sh
+
   deploy:
-    needs: [ changes, ci, web-ci ]
+    needs: [ changes, ci, web-ci, eval-gate ]
     # 依赖 job 因无变更被跳过时仍要部署；但 CI 失败或取消必须阻断，不能把编译不过的服务推上线
     if: |
       !cancelled()

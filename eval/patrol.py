@@ -6,9 +6,14 @@
 用法：
     python3 eval/patrol.py --base-url http://127.0.0.1:8083
     python3 eval/patrol.py --base-url http://127.0.0.1:8083 --expect-planner rule --expect-data-source http
+    ERP_PATROL_WEBHOOK="https://open.feishu.cn/open-apis/bot/v2/hook/xxx" \\
+        python3 eval/patrol.py --expect-planner rule --expect-data-source http
 
-定时示例（每 10 分钟一次；失败时退出码为 1，可交给 cron / 告警系统）：
-    */10 * * * * cd /path/to/erp && python3 eval/patrol.py --base-url http://127.0.0.1:8083 >> /tmp/erp-agent-patrol.log 2>&1
+告警通道：失败时打印 [ALERT] 到 stderr，并 POST 到 --webhook / 环境变量 ERP_PATROL_WEBHOOK；
+格式由 --webhook-format 指定（feishu 默认 / generic）。
+
+定时示例（每 10 分钟一次；失败时退出码为 1，并推送 webhook）：
+    */10 * * * * cd /path/to/erp && ERP_PATROL_WEBHOOK="https://..." python3 eval/patrol.py --base-url http://127.0.0.1:8083 --expect-planner rule --expect-data-source http >> /tmp/erp-agent-patrol.log 2>&1
 
 退出码：0 全部通过；1 有用例失败 / 连接失败 / 实际配置与期望不一致。
 """
@@ -17,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -25,6 +31,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import alert as alert_channel
 import run_baseline as rb
 
 
@@ -36,7 +43,21 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--expect-planner", default="", help="期望的规划器（rule/llm），留空不校验")
     parser.add_argument("--expect-data-source", default="", help="期望的数据源（http/mcp），留空不校验")
     parser.add_argument("--report", default="eval/patrol/last.json", help="巡检报告输出路径")
+    parser.add_argument("--webhook", default=os.environ.get(alert_channel.WEBHOOK_ENV, ""),
+                        help="告警 webhook 地址，缺省读环境变量 ERP_PATROL_WEBHOOK")
+    parser.add_argument("--webhook-format", default=os.environ.get(
+                            alert_channel.WEBHOOK_FORMAT_ENV, alert_channel.DEFAULT_FORMAT),
+                        choices=["feishu", "generic"], help="告警消息格式")
     return parser.parse_args()
+
+
+def notify(args: argparse.Namespace, message: str) -> None:
+    """输出告警并推送 webhook（未配置 webhook 时只输出到 stderr）。"""
+    print(f"[ALERT] {message}", file=sys.stderr)
+    if args.webhook:
+        sent = alert_channel.send(args.webhook, message, args.webhook_format)
+        if not sent:
+            print("[WARN] 告警未能送达 webhook", file=sys.stderr)
 
 
 def main() -> int:
@@ -51,7 +72,7 @@ def main() -> int:
     try:
         meta = rb.preflight(endpoint, args.timeout)
     except SystemExit as exc:
-        print(f"[ALERT] {exc}", file=sys.stderr)
+        notify(args, f"巡检无法连接或响应异常：{exc}")
         return 1
 
     mismatches = []
@@ -60,7 +81,7 @@ def main() -> int:
     if args.expect_data_source and meta.get("dataSource") != args.expect_data_source:
         mismatches.append(f"dataSource 期望 {args.expect_data_source}，实际 {meta.get('dataSource')}")
     if mismatches:
-        print("[ALERT] 实际配置与期望不一致：" + "；".join(mismatches), file=sys.stderr)
+        notify(args, "实际配置与期望不一致：" + "；".join(mismatches))
         return 1
 
     judge_args = SimpleNamespace(planner=meta.get("planner"), agent_mode="workflow", timeout=args.timeout)
@@ -118,8 +139,8 @@ def main() -> int:
 
     print(f"patrol total={len(results)} passed={passed} failed={failed} report={report_path}")
     if failed:
-        print("[ALERT] 黄金样本巡检失败 "
-              + ", ".join(item["case_id"] for item in results if not item["passed"]), file=sys.stderr)
+        notify(args, "黄金样本巡检失败 "
+               + ", ".join(item["case_id"] for item in results if not item["passed"]))
         return 1
     return 0
 
