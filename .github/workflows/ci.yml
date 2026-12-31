@@ -154,9 +154,15 @@ jobs:
 
   # 评测门禁：起 MySQL + 4 个下游服务 + 规则版 agent，跑端到端基线并与 BASELINE.json 对比，
   # 通过率下降或出现 unsafe_auto 时失败，阻断后续部署。
+  # 依赖后端单测/前端构建完成后再跑；依赖被跳过时仍按 eval 标记决定是否执行。
   eval-gate:
-    needs: changes
-    if: needs.changes.outputs.eval == 'true'
+    needs: [ changes, ci, web-ci ]
+    if: |
+      always()
+      && !cancelled()
+      && needs.changes.outputs.eval == 'true'
+      && (needs.ci.result == 'success' || needs.ci.result == 'skipped')
+      && (needs.web-ci.result == 'success' || needs.web-ci.result == 'skipped')
     runs-on: ubuntu-latest
     services:
       mysql:
