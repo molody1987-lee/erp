@@ -22,7 +22,8 @@ spec:
   failedJobsHistoryLimit: 5
   jobTemplate:
     spec:
-      backoffLimit: 1
+      # 巡检失败是业务结果（用例不通过），重试只会重复推送告警，因此不重试
+      backoffLimit: 0
       activeDeadlineSeconds: 120
       template:
         spec:
