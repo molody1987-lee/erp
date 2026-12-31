@@ -1,6 +1,6 @@
 {
   "run_id": "step4-verify",
-  "out_dir": "eval/runs/step4-verify",
+  "out_dir": "eval/baselines/step4-verify",
   "dataset": "eval/datasets/diagnosis-cases.jsonl",
   "dataset_version": "52c02a60",
   "agent_mode": "workflow",

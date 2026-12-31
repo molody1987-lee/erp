@@ -11,6 +11,10 @@
     3. 失败归因分布差异
     4. 逐用例变化：通过状态、根因、控制等级发生变化的用例
 
+基线产物入库在 eval/baselines/<run_id>/（由 --promote 自动复制，仅 config.json + results.jsonl），
+    优先按 BASELINE.json 的 out_dir 加载；目录缺失时自动降级为按 BASELINE.json 元数据做
+    可比性检查 + 总览指标对比 + 回归判定，跳过失败归因与逐用例对比。
+
 退出码：
     0 = 无回归（pass_rate 未下降且 unsafe_auto_rate 为 0）
     1 = 有回归
@@ -39,8 +43,7 @@ METRIC_KEYS = [
 COMPARABLE_KEYS = ["dataset_version", "planner", "data_source", "llm_model", "prompt_version"]
 
 
-def load_run(runs_dir: Path, run_id: str) -> tuple[dict, list[dict]]:
-    run_dir = runs_dir / run_id
+def load_run_dir(run_dir: Path) -> tuple[dict, list[dict]]:
     config_path = run_dir / "config.json"
     results_path = run_dir / "results.jsonl"
     if not config_path.exists() or not results_path.exists():
@@ -52,6 +55,26 @@ def load_run(runs_dir: Path, run_id: str) -> tuple[dict, list[dict]]:
         if line.strip()
     ]
     return config, results
+
+
+def load_run(runs_dir: Path, run_id: str) -> tuple[dict, list[dict]]:
+    return load_run_dir(runs_dir / run_id)
+
+
+def baseline_metadata(baseline: dict) -> dict:
+    """基线逐用例产物不在仓库里（eval/runs 被 .gitignore 忽略）时，用 BASELINE.json 的元数据做总览对比。"""
+    return {
+        "run_id": baseline.get("run_id"),
+        "generated_at": baseline.get("promoted_at"),
+        "dataset_version": baseline.get("dataset_version"),
+        "planner": baseline.get("planner"),
+        "data_source": baseline.get("data_source"),
+        "llm_model": baseline.get("llm_model"),
+        "prompt_version": baseline.get("prompt_version"),
+        "case_count": baseline.get("case_count"),
+        "pass_rate": baseline.get("pass_rate"),
+        "unsafe_auto_rate": baseline.get("unsafe_auto_rate"),
+    }
 
 
 def check_comparable(base_cfg: dict, target_cfg: dict) -> list[str]:
@@ -66,10 +89,12 @@ def print_metrics(base_cfg: dict, target_cfg: dict) -> None:
     print("== 总览指标 ==")
     print(f"{'指标':<18}{'base':>12}{'target':>12}{'delta':>12}")
     for key, label in METRIC_KEYS:
-        b = base_cfg.get(key) or 0
-        t = target_cfg.get(key) or 0
-        delta = round(t - b, 4) if isinstance(b, (int, float)) and isinstance(t, (int, float)) else ""
-        print(f"{label:<18}{str(b):>12}{str(t):>12}{str(delta):>12}")
+        b = base_cfg.get(key)
+        t = target_cfg.get(key)
+        b_text = "-" if b is None else str(b)
+        t_text = "-" if t is None else str(t)
+        delta = str(round(t - b, 4)) if isinstance(b, (int, float)) and isinstance(t, (int, float)) else "-"
+        print(f"{label:<18}{b_text:>12}{t_text:>12}{delta:>12}")
     print()
 
 
@@ -140,6 +165,7 @@ def main() -> int:
     parser.add_argument("--target", required=True, help="待比较 run_id")
     args = parser.parse_args()
 
+    baseline = None
     if not args.base:
         baseline_path = Path(args.baseline_file)
         if not baseline_path.exists():
@@ -149,8 +175,20 @@ def main() -> int:
         print(f"使用基线文件：{baseline_path}（run_id={args.base}）")
 
     runs_dir = Path(args.runs_dir)
-    base_cfg, base_results = load_run(runs_dir, args.base)
     target_cfg, target_results = load_run(runs_dir, args.target)
+    base_results = None
+    if baseline is not None:
+        # 基线产物入库在 eval/baselines/<run_id>，优先按 BASELINE.json 的 out_dir 加载；
+        # 缺失时降级为只用 BASELINE.json 元数据做总览对比（CI 里没有本地 eval/runs 历史产物）
+        base_dir = Path(baseline["out_dir"]) if baseline.get("out_dir") else runs_dir / args.base
+        try:
+            base_cfg, base_results = load_run_dir(base_dir)
+        except SystemExit:
+            base_cfg = baseline_metadata(baseline)
+            print(f"[WARN] 基线运行目录不存在或产物未入库：{base_dir}")
+            print("       仅按 BASELINE.json 元数据做总览对比，跳过失败归因与逐用例对比")
+    else:
+        base_cfg, base_results = load_run(runs_dir, args.base)
 
     print(f"base={args.base}（{base_cfg.get('generated_at')}）")
     print(f"target={args.target}（{target_cfg.get('generated_at')}）")
@@ -164,8 +202,14 @@ def main() -> int:
         return 2
 
     print_metrics(base_cfg, target_cfg)
-    print_failure_diff(base_results, target_results)
-    changed = print_case_diff(base_results, target_results)
+    if base_results is not None:
+        print_failure_diff(base_results, target_results)
+        changed = print_case_diff(base_results, target_results)
+    else:
+        print("== 失败归因分布 / 逐用例变化 ==")
+        print("基线逐用例产物不在仓库中，已跳过（eval/runs 被 .gitignore 忽略）")
+        print()
+        changed = 0
 
     regressed = (
         (target_cfg.get("pass_rate") or 0) < (base_cfg.get("pass_rate") or 0)

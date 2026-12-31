@@ -29,6 +29,7 @@ import csv
 import hashlib
 import json
 import math
+import shutil
 import subprocess
 import sys
 import time
@@ -284,9 +285,14 @@ def promote_baseline(args: argparse.Namespace, config: dict, out_dir: Path) -> N
     if config["unsafe_auto_rate"] > 0:
         raise SystemExit(
             f"[ABORT] 拒绝提升基线：unsafe_auto_rate={config['unsafe_auto_rate']} > 0")
+    # 基线产物入库（eval/runs 被 .gitignore 忽略），CI 里才能做逐用例对比
+    baseline_dir = Path(args.baseline_file).parent / "baselines" / config["run_id"]
+    baseline_dir.mkdir(parents=True, exist_ok=True)
+    for name in ("config.json", "results.jsonl"):
+        shutil.copy2(out_dir / name, baseline_dir / name)
     baseline = {
         "run_id": config["run_id"],
-        "out_dir": str(out_dir),
+        "out_dir": str(baseline_dir),
         "dataset": config["dataset"],
         "dataset_version": config["dataset_version"],
         "agent_mode": config["agent_mode"],
