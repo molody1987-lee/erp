@@ -67,7 +67,7 @@ kubectl exec "$(kubectl get pod -l app=erp-agent -o name | head -1)" -c audit-re
 
 ### 紧急静默 / 恢复
 
-- 临时停止聚合告警（不影响诊断）：删除 webhook Secret 会让告警只写 stderr 不再推送，修复后重新创建；或临时把 Deployment 的 `AGENT_AUDIT_ENABLED` 置为 `false`（审计文件不再新增，报表为空不告警）。
+- 临时停止聚合告警（不影响诊断）：临时把 Deployment 的 `AGENT_AUDIT_ENABLED` 置为 `false`（审计文件不再新增，报表为空不告警）；或清空 GitHub Secret `ERP_PATROL_WEBHOOK` 后重新部署（会跳过同步，但已存在的集群 Secret 仍保留，需要同时 `kubectl delete secret erp-agent-patrol` 才生效，下次部署会按 GitHub Secret 重建）。
 - 停巡检 CronJob：`kubectl patch cronjob erp-agent-patrol -p '{"spec":{"suspend":true}}'`，恢复改为 `false`。
 - 不建议直接改边车启动命令，避免集群内出现与 git 不一致的手工状态。
 
@@ -78,16 +78,33 @@ kubectl exec "$(kubectl get pod -l app=erp-agent -o name | head -1)" -c audit-re
 - 问题持续存在时每 30 分钟会重复告警，直到修复
 - 审计文件在 Pod 内持续追加、无轮转，长期运行需关注磁盘/emptyDir 大小，后续应改为日志采集或加轮转
 
-## 一次性初始化（不入库）
+## 告警 webhook Secret
 
-告警 webhook 属于敏感信息，首次部署前创建 Secret：
+webhook 地址属于敏感信息，不写进仓库，由 GitHub Secret 下发：
+
+1. 在 GitHub 仓库 `Settings → Secrets and variables → Actions` 新增 Secret：`ERP_PATROL_WEBHOOK`，值为飞书机器人地址；
+2. 推送到 `test` / `release/**`（或手动触发部署 `erp-agent`），CI 的 `deploy` job 会自动执行：
+   ```bash
+   kubectl create secret generic erp-agent-patrol \
+     --from-literal=webhook="$ERP_PATROL_WEBHOOK" \
+     --dry-run=client -o yaml | kubectl apply -f -
+   ```
+   重复部署会自动更新 Secret，不需要手工维护集群状态；
+3. 未配置该 GitHub Secret 时 CI 只打 warning 并继续部署，CronJob 和边车仍会运行（`optional: true`），但告警只会输出到容器 stderr，不会推送到群。
+
+验证：
+
+```bash
+kubectl get secret erp-agent-patrol -o jsonpath='{.data.webhook}' | base64 -d; echo
+```
+
+仅在没有 CI 权限、需要应急时手工创建：
 
 ```bash
 kubectl create secret generic erp-agent-patrol \
-  --from-literal=webhook='https://open.feishu.cn/open-apis/bot/v2/hook/xxx'
+  --from-literal=webhook='https://open.feishu.cn/open-apis/bot/v2/hook/xxx' \
+  --dry-run=client -o yaml | kubectl apply -f -
 ```
-
-Secret 缺失时 CronJob 和边车仍会运行（`optional: true`），但告警只会输出到容器 stderr，不会推送到群。
 
 ## 前置条件与已知限制
 

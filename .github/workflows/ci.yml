@@ -338,6 +338,20 @@ jobs:
           printf '%s' "$KUBECONFIG_DATA" > "$HOME/.kube/config"
           chmod 600 "$HOME/.kube/config"
 
+      # 巡检告警 webhook 由 GitHub Secret 下发到集群，避免手工创建、离职失传
+      - name: Sync patrol webhook Secret
+        if: matrix.service == 'erp-agent' && matrix.type == 'java'
+        env:
+          ERP_PATROL_WEBHOOK: ${{ secrets.ERP_PATROL_WEBHOOK }}
+        run: |
+          if [ -z "$ERP_PATROL_WEBHOOK" ]; then
+            echo "::warning::未配置 GitHub Secret ERP_PATROL_WEBHOOK，跳过同步告警 webhook（告警只会输出到容器 stderr）"
+            exit 0
+          fi
+          kubectl create secret generic erp-agent-patrol \
+            --from-literal=webhook="$ERP_PATROL_WEBHOOK" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
       # 解析 profile 与数据源
       - name: Resolve runtime environment
         if: matrix.type == 'java'
