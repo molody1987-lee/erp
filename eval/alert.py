@@ -2,7 +2,7 @@
 """告警通道：把巡检 / 报表的告警消息推送到 webhook（仅使用 Python 标准库）。
 
 支持格式：
-    feishu  = {"msgtype": "text", "text": {"content": "..."}}   （飞书、钉钉机器人）
+    feishu  = {"msg_type": "text", "content": {"text": "..."}}  （飞书机器人）
     generic = {"text": "..."}                                   （通用 webhook）
 
 发送失败只打印警告，不抛异常，避免告警通道本身影响主流程。
@@ -22,7 +22,7 @@ DEFAULT_FORMAT = "feishu"
 def build_payload(message: str, fmt: str) -> dict:
     if fmt == "generic":
         return {"text": message}
-    return {"msgtype": "text", "text": {"content": message}}
+    return {"msg_type": "text", "content": {"text": message}}
 
 
 def send(webhook: str, message: str, fmt: str = DEFAULT_FORMAT, timeout: float = 5.0) -> bool:
