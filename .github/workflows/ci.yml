@@ -336,6 +336,18 @@ jobs:
           docker push "$IMAGE"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
 
+      # 集群无法直连 docker.io（ImagePull 超时），把巡检/告警边车用的 python 运行时镜像同步到 ACR
+      - name: Mirror patrol runtime image to ACR
+        if: matrix.service == 'erp-agent' && matrix.type == 'java'
+        env:
+          ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
+        run: |
+          IMAGE="${ACR_REGISTRY}/molody1987_lee/erp-agent-eval:python3.12-slim"
+          docker pull python:3.12-slim
+          docker tag python:3.12-slim "$IMAGE"
+          docker push "$IMAGE"
+          echo "PATROL_IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
       - name: Set up kubectl
         env:
           KUBECONFIG_DATA: ${{ secrets.ALIYUN_KUBECONFIG }}
@@ -399,7 +411,7 @@ jobs:
 
       - name: Apply patrol CronJob
         if: matrix.service == 'erp-agent' && matrix.type == 'java'
-        run: kubectl apply -f erp-agent/k8s/erp-agent-patrol-cronjob.yaml
+        run: envsubst < erp-agent/k8s/erp-agent-patrol-cronjob.yaml | kubectl apply -f -
 
       - name: Deploy to ACK
         env:

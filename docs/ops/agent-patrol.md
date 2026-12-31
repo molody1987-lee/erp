@@ -22,7 +22,7 @@
 ## 黄金样本巡检（CronJob）
 
 - 调度：`*/10 * * * *`（Asia/Shanghai），`concurrencyPolicy: Forbid`，单次最长 120 秒
-- 镜像：`python:3.12-slim`（巡检脚本只用标准库）
+- 镜像：`${ACR_REGISTRY}/molody1987_lee/erp-agent-eval:python3.12-slim`（CI 从 `python:3.12-slim` 同步到 ACR 的运行时镜像，避免集群直连 docker.io 超时；巡检/告警边车共用）
 - 脚本挂载：ConfigMap `erp-agent-patrol-scripts`，由 CI 从仓库 `eval/` 同步
 - 目标地址：`http://erp-agent`（同 namespace Service，脚本内部拼 `/agent/delivery-diagnoses`）
 - 配置校验：`--expect-data-source=mcp`（生产走 MCP 网关；`--expect-planner` 暂不校验，LLM key 缺失时会自动降级规则版）

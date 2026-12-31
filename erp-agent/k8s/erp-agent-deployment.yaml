@@ -77,7 +77,7 @@ spec:
         # 聚合指标告警：与主容器共享 /app/logs，每 30 分钟跑一次 report.py，
         # 审计文件在 Pod 本地，独立 CronJob 读不到，因此用边车而不是第二个 CronJob
         - name: audit-report
-          image: python:3.12-slim
+          image: ${PATROL_IMAGE}
           command: ["sh", "-c"]
           args:
             - |

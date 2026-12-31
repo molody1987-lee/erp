@@ -29,7 +29,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: patrol
-              image: python:3.12-slim
+              image: ${PATROL_IMAGE}
               command: ["python3", "/scripts/patrol.py"]
               args:
                 # 同 namespace 的 Service DNS；patrol.py 会自行拼接 /agent/delivery-diagnoses
