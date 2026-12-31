@@ -26,6 +26,9 @@ spec:
       activeDeadlineSeconds: 120
       template:
         spec:
+          # ACR 为私有仓库，需与 Deployment 使用同一个拉取凭证
+          imagePullSecrets:
+            - name: acr-secret
           restartPolicy: Never
           containers:
             - name: patrol

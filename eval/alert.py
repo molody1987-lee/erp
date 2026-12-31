@@ -38,7 +38,18 @@ def send(webhook: str, message: str, fmt: str = DEFAULT_FORMAT, timeout: float =
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            response.read()
+            body = response.read().decode("utf-8", errors="replace")
+        # 飞书/钉钉在 HTTP 200 时也可能返回业务错误码（如关键词不匹配），需要检查响应体
+        try:
+            result = json.loads(body) if body else {}
+        except json.JSONDecodeError:
+            result = {}
+        if isinstance(result, dict):
+            code = result.get("code", result.get("StatusCode"))
+            if code not in (None, 0):
+                message_text = result.get("msg", result.get("StatusMessage", body))
+                print(f"[WARN] 告警被 webhook 拒绝：code={code} msg={message_text}", file=sys.stderr)
+                return False
         return True
     except Exception as exc:  # noqa: BLE001 - 告警通道失败不得影响主流程
         print(f"[WARN] 告警发送失败：{exc}", file=sys.stderr)
